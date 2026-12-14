@@ -229,9 +229,18 @@ Deno.serve(async(req:Request)=>{
         const keys=new Set<string>(),tasks=new Set<string>();
         const text=(x:unknown)=>typeof x==="string";
         for(const p of projects){
-          if(!uuid(p?.id)||keys.has(p.id)||!str(p.name,100)||!text(p.result)||!dateOK(p.start)||!dateOK(p.end)||p.end<p.start||
-            typeof p.archived!=="boolean"||!Number.isSafeInteger(p.minutes)||p.minutes<1||
+          if(!uuid(p?.id)||keys.has(p.id)||!str(p.name,100)||
+            typeof p.archived!=="boolean"||
             !Array.isArray(p.directions)||!Array.isArray(p.links)||!Array.isArray(p.log))return invalid();
+          if(p.cycles===undefined){
+            if(!text(p.result)||!dateOK(p.start)||!dateOK(p.end)||p.end<p.start||!Number.isSafeInteger(p.minutes)||p.minutes<1)return invalid();
+          }else{
+            if(!Array.isArray(p.cycles)||!text(p.created)||!Array.isArray(p.ideas)||!Number.isInteger(p.previous))return invalid();
+            if(p.cycles.some((c:any)=>!uuid(c?.id)||!text(c.result)||!dateOK(c.start)||!dateOK(c.end)||c.end<c.start||
+              !Number.isSafeInteger(c.minutes)||c.minutes<1||!["active","draft","closed"].includes(c.status)||
+              !Array.isArray(c.ids)||c.ids.some((id:any)=>!uuid(id)))||p.cycles.filter((c:any)=>c.status==="active").length>1)return invalid();
+            if(p.ideas.some((h:any)=>!uuid(h?.id)||![h.text,h.metric,h.fact,h.decision].every(text)))return invalid();
+          }
           keys.add(p.id);
           if(p.directions.some((d:any)=>!uuid(d?.id)||!str(d.name,150)||![0,1,2,3].includes(d.priority))||
             p.log.some((l:any)=>!text(l?.at)||!text(l.text)))return invalid();

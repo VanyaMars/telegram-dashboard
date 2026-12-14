@@ -114,7 +114,13 @@ test('Today project filter, journal, sprint rollover and persistence',async({pag
  await button('Бэклог задач').click();
  await button('Добавить существующую').click();
  await page.getByRole('dialog').getByRole('button',{name:/Идеи для автомобильного блога/}).click();
- await button('+ В спринт').click();
+ await button('Спринты').click();
+ await button('Создать спринт').click();
+ await page.getByLabel('Результат спринта').fill('Три поста');
+ await page.getByRole('dialog').getByRole('checkbox',{name:'Идеи для автомобильного блога'}).check();
+ await button('Сохранить спринт').click();
+ await button('Сделать активным').click();
+ await expect(button('Приостановить')).toBeVisible();
  await navigate(page,'Сегодня');
  await page.getByRole('button',{name:/Из буфера/}).click();
  const picker=page.locator('#today-buffer-picker');
@@ -132,8 +138,8 @@ test('Today project filter, journal, sprint rollover and persistence',async({pag
  await page.locator('.or-body form button').click();
  await button('Бэклог задач').click();
  page.once('dialog',d=>d.accept());
- await button('Завершить спринт').click();
- await expect(page.getByText('Готово 0 из 0')).toBeVisible();
+ await button('Спринты').click();await button('Завершить спринт').click();
+ await expect(page.getByText(/Завершено спринтов · 1/)).toBeVisible();
  await page.reload();
  await page.locator('.or-tile').click();
  await button('Журнал').click();

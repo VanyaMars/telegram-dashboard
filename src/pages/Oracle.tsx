@@ -5,8 +5,10 @@ import { Card, Dialog, ProgressBar } from '../components/UI';
 import { dateAdd, shortDay } from '../lib/date';
 import type { Task } from '../types';
 import './oracle.css';
-
-const sections = ['Буфер', 'Бэклог продукта', 'Бэклог задач', 'Журнал'];
+import type { Sprint } from '../OracleContext';
+const sections = ['Спринты', 'Бэклог продукта', 'Бэклог задач', 'Журнал', 'Журнал гипотез', 'Аналитика'];
+const activeCycle = (p: Project) => p.cycles.find((c) => c.status === 'active');
+const finished = (p: Project) => p.previous + p.cycles.filter((c) => c.status === 'closed').length;
 const duration = (m: number) =>
   [m >= 60 ? Math.floor(m / 60) + ' ч' : '', m % 60 ? (m % 60) + ' мин' : ''].join(' ').trim() || '0 мин';
 function useOverview(p: Project) {
@@ -22,21 +24,34 @@ function useOverview(p: Project) {
 }
 function Overview({ project: p }: { project: Project }) {
   const { minutes, done, total } = useOverview(p);
+  const cycle = activeCycle(p);
+  const { today } = useApp();
+  const days = Math.max(
+    1,
+    1 + Math.floor((Date.parse(today) - Date.parse(p.created.slice(0, 10))) / 86400000),
+  );
   return (
     <div className="or-overview">
       <span>
-        {shortDay(p.start)} — {shortDay(p.end)} · {p.archived ? 'В архиве' : 'Спринт'}
+        Дней в проекте · {days}　 Завершено спринтов · {finished(p)}
       </span>
-      <strong>{p.result || 'Добавь результат спринта'}</strong>
-      <ProgressBar value={total ? (100 * done) / total : 0} />
-      <div className="or-line">
-        <span>
-          Готово {done} из {total}
-        </span>
-        <span className={minutes > p.minutes ? 'or-over' : ''}>
-          {duration(minutes)} из {duration(p.minutes)}
-        </span>
-      </div>
+      {cycle && (
+        <>
+          <strong>{cycle.result || 'Активный спринт'}</strong>
+          <span>
+            {shortDay(cycle.start)} — {shortDay(cycle.end)}
+          </span>
+          <ProgressBar value={total ? (done * 100) / total : 0} />
+          <div className="or-line">
+            <span>
+              Готово {done} из {total}
+            </span>
+            <span className={minutes > cycle.minutes ? 'or-over' : ''}>
+              {duration(minutes)} из {duration(cycle.minutes)}
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -45,7 +60,7 @@ export function ProjectSummary() {
     { open } = useApp();
   const active = o.projects.filter((p) => !p.archived);
   return (
-    <Card>
+    <Card className="oracle-summary">
       <div className="or-line">
         <h2>Оракул</h2>
         <button
@@ -61,14 +76,15 @@ export function ProjectSummary() {
       {active.slice(0, 4).map((p) => (
         <button
           key={p.id}
-          className="mini-task"
+          className="oracle-shortcut"
           onClick={() => {
             o.select(p.id);
             o.sectionTo(2);
             open('goals');
           }}
         >
-          {p.name} · до {shortDay(p.end)}
+          <strong>{p.name}</strong>
+          <span>{activeCycle(p) ? shortDay(activeCycle(p)!.end) : '→'}</span>
         </button>
       ))}
       {!active.length && (
@@ -80,6 +96,7 @@ export function ProjectSummary() {
 export function Oracle() {
   const o = useOracle(),
     { today } = useApp();
+  const [running, setRunning] = useState(false);
   const [archive, setArchive] = useState(false),
     [draft, setDraft] = useState<Project | null>(null);
   const p = o.projects.find((v) => v.id === o.selected);
@@ -88,16 +105,11 @@ export function Oracle() {
     if (!draft || !draft.name.trim()) return;
     const ok = await o.save((ps) => {
       const existing = ps.find((x) => x.id === draft.id);
+
       const item = existing || { ...draft };
-      Object.assign(item, {
-        name: draft.name.trim(),
-        result: draft.result.trim(),
-        start: draft.start,
-        end: draft.end,
-        minutes: draft.minutes,
-      });
-      record(item, existing ? 'Обновлён план спринта' : 'Проект создан');
+      item.name = draft.name.trim();
       if (!existing) ps.unshift(item);
+      record(item, existing ? 'Проект переименован' : 'Проект создан');
     });
     if (ok) {
       if (!p) o.sectionTo(0);
@@ -105,7 +117,7 @@ export function Oracle() {
       setDraft(null);
     }
   }
-  const list = o.projects.filter((x) => x.archived === archive);
+  const list = o.projects.filter((x) => (running ? !x.archived && activeCycle(x) : x.archived === archive));
   return (
     <div className="page-stack oracle">
       {o.error && (
@@ -141,10 +153,10 @@ export function Oracle() {
                 setDraft({
                   name: '',
                   id: crypto.randomUUID(),
-                  start: today,
-                  end: dateAdd(today, 13),
-                  minutes: 480,
-                  result: '',
+                  created: today,
+                  cycles: [],
+                  ideas: [],
+                  previous: 0,
                   archived: false,
                   log: [],
                   directions: [],
@@ -157,10 +169,20 @@ export function Oracle() {
           </div>
           <div className="or-tabs">
             {['Активные', 'Архив'].map((s, i) => (
-              <button key={s} aria-pressed={archive === !!i} onClick={() => setArchive(!!i)}>
+              <button
+                key={s}
+                aria-pressed={!running && archive === !!i}
+                onClick={() => {
+                  setRunning(false);
+                  setArchive(!!i);
+                }}
+              >
                 {s} · {o.projects.filter((x) => x.archived === !!i).length}
               </button>
             ))}
+            <button aria-pressed={running} onClick={() => setRunning(true)}>
+              Активные спринты
+            </button>
           </div>
           <div className="or-grid">
             {list.map((v) => (
@@ -169,7 +191,7 @@ export function Oracle() {
                 key={v.id}
                 onClick={() => {
                   o.select(v.id);
-                  o.sectionTo(v.links.some((l) => !l.inbox) ? 2 : 0);
+                  o.sectionTo(running ? 0 : 2);
                 }}
               >
                 <div className="or-line">
@@ -182,11 +204,13 @@ export function Oracle() {
           </div>
           {!list.length && (
             <Card>
-              <h2>{archive ? 'Архив пуст' : 'Первый проект'}</h2>
+              <h2>{running ? 'Нет активных спринтов' : archive ? 'Архив пуст' : 'Первый проект'}</h2>
               <p className="or-muted">
-                {archive
-                  ? 'Здесь можно восстановить проекты.'
-                  : 'Укажи название и результат. Добавь задачи из буфера или со страницы «Сегодня».'}
+                {running
+                  ? 'Активируй спринт внутри проекта.'
+                  : archive
+                    ? 'Здесь можно восстановить проекты.'
+                    : 'Укажи название проекта.'}
               </p>
             </Card>
           )}
@@ -205,47 +229,6 @@ export function Oracle() {
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               />
             </label>
-            <label>
-              Результат спринта
-              <textarea
-                maxLength={500}
-                value={draft.result}
-                onChange={(e) => setDraft({ ...draft, result: e.target.value })}
-              />
-            </label>
-            <div className="form-grid">
-              <label>
-                Начало
-                <input
-                  required
-                  type="date"
-                  value={draft.start}
-                  onChange={(e) => setDraft({ ...draft, start: e.target.value })}
-                />
-              </label>
-              <label>
-                Конец
-                <input
-                  required
-                  type="date"
-                  min={draft.start}
-                  value={draft.end}
-                  onChange={(e) => setDraft({ ...draft, end: e.target.value })}
-                />
-              </label>
-            </div>
-            <label>
-              Бюджет времени, ч
-              <input
-                type="number"
-                step="0.25"
-                min="0.25"
-                max="744"
-                required
-                value={draft.minutes / 60 || ''}
-                onChange={(e) => setDraft({ ...draft, minutes: Number(e.target.value) * 60 })}
-              />
-            </label>
             <button className="btn accent" disabled={o.busy || !draft.name.trim()}>
               {p ? 'Сохранить' : 'Создать'}
             </button>
@@ -262,8 +245,7 @@ function ProjectView({ p, edit, exit }: { p: Project; edit: () => void; exit: ()
   const [entry, setEntry] = useState(''),
     [priority, setPriority] = useState(1),
     [pick, setPick] = useState(false),
-    [query, setQuery] = useState(''),
-    [only, setOnly] = useState(false);
+    [query, setQuery] = useState('');
   const tab = o.section;
   const update = (fn: (project: Project) => void) => o.save((ps) => fn(ps.find((v) => v.id === p.id)!));
   const remove = async () => {
@@ -281,12 +263,7 @@ function ProjectView({ p, edit, exit }: { p: Project; edit: () => void; exit: ()
   const candidates = [...app.buffer, ...app.tasks].filter(
     (t) => !o.owner(t.id) && !t.completed && t.title.toLowerCase().includes(query.toLowerCase()),
   );
-  const rows = items
-    .filter((i) => i.link.inbox === (tab === 0) && (tab === 0 || !only || i.link.sprint))
-    .sort(
-      (a, b) =>
-        Number(b.link.sprint) - Number(a.link.sprint) || Number(a.task.completed) - Number(b.task.completed),
-    );
+  const rows = items;
   return (
     <>
       <div className="or-line">
@@ -314,7 +291,6 @@ function ProjectView({ p, edit, exit }: { p: Project; edit: () => void; exit: ()
       <Card className="or-head">
         <h1>{p.name}</h1>
         <Overview project={p} />
-        {minutes > p.minutes && <p className="or-over">Сверх бюджета · {duration(minutes - p.minutes)}</p>}
       </Card>
       <div className="or-tabs">
         {sections.map((s, i) => (
@@ -331,68 +307,42 @@ function ProjectView({ p, edit, exit }: { p: Project; edit: () => void; exit: ()
         ))}
       </div>
       <fieldset disabled={p.archived || o.busy} className="or-body">
-        {tab === 0 || tab === 2 ? (
+        {tab === 0 ? (
+          <Cycles p={p} update={update} />
+        ) : tab === 4 ? (
+          <Ideas p={p} update={update} />
+        ) : tab === 5 ? (
+          <Card>
+            <h2>Аналитика проекта</h2>
+            {[
+              ['Всего задач', items.length],
+              ['Выполнено', items.filter((i) => i.task.completed).length],
+              ['Без даты', items.filter((i) => !i.task.completed && !i.task.day).length],
+              ['В активном спринте', total],
+              ['Выполнено в спринте', done],
+              ['Запланировано в спринте', duration(minutes)],
+              ['Завершено спринтов', finished(p)],
+              ['Проверено гипотез', p.ideas.filter((h) => h.decision).length],
+            ].map(([label, n]) => (
+              <div key={label} className="oracle-shortcut">
+                <span>{label}</span>
+                <strong>{n}</strong>
+              </div>
+            ))}
+          </Card>
+        ) : tab === 2 ? (
           <>
             <div className="or-actions">
               <button
                 className="btn accent"
-                onClick={() => app.setEditor({ type: 'task', day: null, project: p.id, inbox: tab === 0 })}
+                onClick={() => app.setEditor({ type: 'task', day: null, project: p.id, inbox: false })}
               >
                 + Новая задача
               </button>
               <button className="btn outline" onClick={() => setPick(true)}>
                 Добавить существующую
               </button>
-              {tab === 2 && total > 0 && (
-                <button
-                  onClick={() => {
-                    if (confirm('Завершить спринт и сохранить итог в журнале? Задачи и даты останутся.'))
-                      void update((v) => {
-                        record(
-                          v,
-                          'Спринт ' +
-                            v.start +
-                            ' — ' +
-                            v.end +
-                            ' · ' +
-                            v.result +
-                            ' · Готово ' +
-                            done +
-                            '/' +
-                            total +
-                            ' · План ' +
-                            duration(minutes) +
-                            ' · ' +
-                            items
-                              .filter((i) => i.link.sprint)
-                              .map((i) => (i.task.completed ? '✓ ' : '○ ') + i.task.title)
-                              .join(', '),
-                        );
-                        v.links.forEach((l) => (l.sprint = false));
-                        v.start = dateAdd(v.end, 1);
-                        v.end = dateAdd(v.start, 13);
-                        v.result = '';
-                        setOnly(false);
-                      });
-                  }}
-                >
-                  Завершить спринт
-                </button>
-              )}
-              {tab === 2 && (
-                <button aria-pressed={only} onClick={() => setOnly(!only)}>
-                  {only ? 'Все задачи' : 'Только спринт'}
-                </button>
-              )}
             </div>
-            <p className="or-muted">
-              {tab === 0
-                ? 'Здесь задачи до разбора. Перенеси их в бэклог, чтобы выбрать направление и оценить время.'
-                : 'Открывай задачу по названию. Дата определяет день в плане, а отметка «В спринте» — состав спринта.'}
-            </p>
-            {!rows.length && (
-              <Card>{only && tab === 2 ? 'В спринте пока нет задач.' : 'Здесь пока нет задач.'}</Card>
-            )}
             {rows.map(({ link, task }) => (
               <PlanRow key={link.id} {...{ link, task, p, update }} />
             ))}
@@ -410,7 +360,7 @@ function ProjectView({ p, edit, exit }: { p: Project; edit: () => void; exit: ()
                     disabled={o.busy}
                     key={t.id}
                     onClick={async () => {
-                      if (await o.assign(t, p.id, tab === 0)) setPick(false);
+                      if (await o.assign(t, p.id, false)) setPick(false);
                     }}
                   >
                     {t.title} · {t.day ? shortDay(t.day) : 'Без даты'}
@@ -519,6 +469,27 @@ function ProjectView({ p, edit, exit }: { p: Project; edit: () => void; exit: ()
                       })}
                     </time>
                     {l.text}
+
+                    <div className="or-actions">
+                      <button
+                        onClick={() => {
+                          const text = prompt('Изменить запись', l.text);
+                          if (text?.trim())
+                            void update((v) => {
+                              v.log[i].text = text.trim();
+                            });
+                        }}
+                      >
+                        Изменить
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (confirm('Удалить запись?')) void update((v) => v.log.splice(i, 1));
+                        }}
+                      >
+                        Удалить запись
+                      </button>
+                    </div>
                   </div>
                 ))}
               </Card>
@@ -554,50 +525,35 @@ function PlanRow({ p, link, task, update }: { p: Project; link: ProjectLink; tas
         </button>
       </div>
       <div className="or-actions">
-        {link.inbox ? (
-          <button onClick={() => patch({ inbox: false }, 'В бэклог')}>В бэклог задач →</button>
-        ) : (
-          <>
-            <select
-              aria-label="Направление"
-              value={link.direction}
-              onChange={(e) => patch({ direction: e.target.value }, 'Изменено направление')}
-            >
-              <option value="">Без направления</option>
-              {p.directions.map((d) => (
-                <option key={d.id} value={d.id}>
-                  P{d.priority} · {d.name}
-                </option>
-              ))}
-            </select>
-            <label>
-              <input
-                key={link.minutes}
-                aria-label="Оценка в минутах"
-                type="number"
-                min="0"
-                max="99999"
-                defaultValue={link.minutes || ''}
-                placeholder="0"
-                onBlur={(e) => {
-                  const n = +e.target.value;
-                  if (e.target.validity.valid && n !== link.minutes)
-                    void patch({ minutes: n }, 'Оценка ' + n + ' мин');
-                }}
-              />{' '}
-              мин
-            </label>
-            <button
-              aria-pressed={link.sprint}
-              onClick={() => patch({ sprint: !link.sprint }, link.sprint ? 'Из спринта' : 'В спринт')}
-            >
-              {link.sprint ? '✓ В спринте' : '+ В спринт'}
-            </button>
-            <button onClick={() => patch({ inbox: true, sprint: false, direction: '' }, 'В буфер проекта')}>
-              В буфер проекта
-            </button>
-          </>
-        )}
+        <select
+          aria-label="Направление"
+          value={link.direction}
+          onChange={(e) => patch({ direction: e.target.value }, 'Изменено направление')}
+        >
+          <option value="">Без направления</option>
+          {p.directions.map((d) => (
+            <option key={d.id} value={d.id}>
+              P{d.priority} · {d.name}
+            </option>
+          ))}
+        </select>
+        <label>
+          <input
+            key={link.minutes}
+            aria-label="Оценка в минутах"
+            type="number"
+            min="0"
+            max="99999"
+            defaultValue={link.minutes || ''}
+            placeholder="0"
+            onBlur={(e) => {
+              const n = +e.target.value;
+              if (e.target.validity.valid && n !== link.minutes)
+                void patch({ minutes: n }, 'Оценка ' + n + ' мин');
+            }}
+          />{' '}
+          мин
+        </label>
       </div>
       <div className="or-actions">
         {!task.completed && (
@@ -624,9 +580,246 @@ function PlanRow({ p, link, task, update }: { p: Project; link: ProjectLink; tas
           </button>
         )}
       </div>
-      {link.sprint && task.day && (task.day < p.start || task.day > p.end) && (
-        <p className="or-over">Дата вне спринта</p>
-      )}
     </Card>
+  );
+}
+type PanelProps = { p: Project; update: Change };
+function Cycles({ p, update }: PanelProps) {
+  const { today } = useApp(),
+    { items } = useOverview(p);
+  const [draft, set] = useState<Sprint | null>(null);
+  return (
+    <>
+      <button
+        className="btn accent"
+        onClick={() =>
+          set({
+            id: crypto.randomUUID(),
+            start: today,
+            end: dateAdd(today, 13),
+            minutes: 480,
+            result: '',
+            ids: [],
+            status: 'draft',
+          })
+        }
+      >
+        Создать спринт
+      </button>
+      <Dialog open={!!draft} title="План спринта" onClose={() => set(null)}>
+        {draft && (
+          <form
+            className="editor-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await update((v) => {
+                  const existing = v.cycles.find((c) => c.id === draft.id);
+                  if (existing) Object.assign(existing, draft);
+                  else v.cycles.unshift(draft);
+                  record(v, 'План спринта · ' + draft.result);
+                })
+              )
+                set(null);
+            }}
+          >
+            <label>
+              Результат спринта
+              <input
+                required
+                maxLength={300}
+                value={draft.result}
+                onChange={(e) => set({ ...draft, result: e.target.value })}
+              />
+            </label>
+            <div className="form-grid">
+              <label>
+                Начало
+                <input
+                  required
+                  type="date"
+                  value={draft.start}
+                  onChange={(e) => set({ ...draft, start: e.target.value })}
+                />
+              </label>
+              <label>
+                Конец
+                <input
+                  required
+                  type="date"
+                  min={draft.start}
+                  value={draft.end}
+                  onChange={(e) => set({ ...draft, end: e.target.value })}
+                />
+              </label>
+            </div>
+            <label>
+              Бюджет времени, ч
+              <input
+                required
+                type="number"
+                step=".25"
+                min=".25"
+                max="744"
+                value={draft.minutes / 60 || ''}
+                onChange={(e) => set({ ...draft, minutes: +e.target.value * 60 })}
+              />
+            </label>
+            <strong>Задачи из бэклога</strong>
+            {items.map(({ task }) => (
+              <label key={task.id} className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={draft.ids.includes(task.id)}
+                  onChange={(e) =>
+                    set({
+                      ...draft,
+                      ids: e.target.checked
+                        ? [...draft.ids, task.id]
+                        : draft.ids.filter((id) => id !== task.id),
+                    })
+                  }
+                />
+                {task.title}
+              </label>
+            ))}
+            <button className="btn accent">Сохранить спринт</button>
+          </form>
+        )}
+      </Dialog>
+      {p.cycles.map((c) => {
+        const rows = items.filter((i) => c.ids.includes(i.task.id));
+        const plan = rows.reduce((n, i) => n + i.link.minutes, 0);
+        const done = rows.filter((i) => i.task.completed).length;
+        return (
+          <Card key={c.id}>
+            <span className="eyebrow">
+              {{ draft: 'Черновик', active: 'Активен', closed: 'Завершён' }[c.status]} · {shortDay(c.start)} —{' '}
+              {shortDay(c.end)}
+            </span>
+            <h2>{c.result || 'Спринт'}</h2>
+            {c.status === 'closed' ? (
+              <p>{c.summary}</p>
+            ) : (
+              <>
+                <p className={plan > c.minutes ? 'or-over' : 'or-muted'}>
+                  План {duration(plan)} из {duration(c.minutes)} · Выполнено {done}/{rows.length}
+                </p>
+                <div className="or-actions">
+                  <button onClick={() => set(c)}>Изменить план и задачи</button>
+                  <button
+                    onClick={() =>
+                      update((v) => {
+                        if (c.status === 'draft')
+                          for (const s of v.cycles) if (s.status === 'active') s.status = 'draft';
+                        const current = v.cycles.find((s) => s.id === c.id)!;
+                        current.status = c.status === 'active' ? 'draft' : 'active';
+                        record(
+                          v,
+                          (current.status === 'active' ? 'Запущен' : 'Приостановлен') +
+                            ' спринт · ' +
+                            c.result,
+                        );
+                      })
+                    }
+                  >
+                    {c.status === 'active' ? 'Приостановить' : 'Сделать активным'}
+                  </button>
+                  {c.status === 'active' && (
+                    <button
+                      onClick={() => {
+                        if (confirm('Завершить спринт и записать итог?'))
+                          void update((v) => {
+                            const current = v.cycles.find((s) => s.id === c.id)!;
+                            current.status = 'closed';
+                            current.summary =
+                              'Готово ' +
+                              done +
+                              '/' +
+                              rows.length +
+                              ' · ' +
+                              duration(plan) +
+                              ' · ' +
+                              rows.map((i) => (i.task.completed ? '✓ ' : '○ ') + i.task.title).join(', ');
+                            record(v, 'Спринт ' + c.result + ' · ' + current.summary);
+                          });
+                      }}
+                    >
+                      Завершить спринт
+                    </button>
+                  )}
+                </div>
+                {rows.map((i) => (
+                  <PlanRow key={i.task.id} {...i} p={p} update={update} />
+                ))}
+              </>
+            )}
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+function Ideas({ p, update }: PanelProps) {
+  const [draft, set] = useState<Project['ideas'][number] | null>(null);
+  return (
+    <>
+      <button
+        className="btn accent"
+        onClick={() => set({ id: crypto.randomUUID(), text: '', metric: '', fact: '', decision: '' })}
+      >
+        Новая гипотеза
+      </button>
+      <Dialog open={!!draft} title="Гипотеза" onClose={() => set(null)}>
+        {draft && (
+          <form
+            className="editor-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await update((v) => {
+                  v.ideas = [draft, ...v.ideas.filter((h) => h.id !== draft.id)];
+                })
+              )
+                set(null);
+            }}
+          >
+            {(['text', 'metric', 'fact', 'decision'] as const).map((k, i) => (
+              <label key={k}>
+                {['Гипотеза', 'Как проверяем и критерий успеха', 'Результат проверки', 'Решение'][i]}
+                <textarea
+                  required={!i}
+                  maxLength={1200}
+                  value={draft[k]}
+                  onChange={(e) => set({ ...draft, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            <button className="btn accent">Сохранить</button>
+          </form>
+        )}
+      </Dialog>
+      {p.ideas.map((h) => (
+        <Card key={h.id}>
+          <h2>{h.text}</h2>
+          <p>{h.metric}</p>
+          <p>{h.fact}</p>
+          <strong>{h.decision || 'На проверке'}</strong>
+          <div className="or-actions">
+            <button onClick={() => set(h)}>Изменить</button>
+            <button
+              onClick={() => {
+                if (confirm('Удалить гипотезу?'))
+                  void update((v) => {
+                    v.ideas = v.ideas.filter((x) => x.id !== h.id);
+                  });
+              }}
+            >
+              Удалить гипотезу
+            </button>
+          </div>
+        </Card>
+      ))}
+    </>
   );
 }

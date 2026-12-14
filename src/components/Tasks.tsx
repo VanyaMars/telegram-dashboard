@@ -98,12 +98,12 @@ export function TaskEditor(){const{editor,setEditor,categories,day,saveTask}=use
   return <form onSubmit={save} className="editor-form">
     <label>Название задачи<input autoFocus required maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Что нужно сделать?"/></label>
     <div className="form-grid"><label>Категория<select value={categoryId} onChange={e=>setCategory(e.target.value)}><option value="">Без категории</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <label>Тип<select value={priority} onChange={e=>setPriority(e.target.value as 'important'|'extra')}><option value="important">Важная</option><option value="extra">Дополнительная</option></select></label></div>
-    <div className="form-grid"><label>Дата<input type="date" value={dayValue} disabled={buffer} onChange={e=>setDayValue(e.target.value)}/></label><label className="checkbox-inline"><input type="checkbox" checked={buffer} onChange={e=>setBuffer(e.target.checked)}/> В буфер</label></div>
+    {!editor?.project&&<label>Тип<select value={priority} onChange={e=>setPriority(e.target.value as 'important'|'extra')}><option value="important">Важная</option><option value="extra">Дополнительная</option></select></label>}</div>
+    {!editor?.project&&<><div className="form-grid"><label>Дата<input type="date" value={dayValue} disabled={buffer} onChange={e=>setDayValue(e.target.value)}/></label><label className="checkbox-inline"><input type="checkbox" checked={buffer} onChange={e=>setBuffer(e.target.checked)}/> В буфер</label></div>
     <details className="advanced-details"><summary>Дополнительно <Icon name="down" size={16}/></summary>
       <label>Заметка<textarea rows={3} maxLength={6000} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Детали, ссылки, идеи…"/></label>
       <label>Проект<select disabled={!oracle.loaded} value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">Без проекта</option>{oracle.projects.filter(p=>!p.archived||p.id===initial).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    </details>
+    </details></>}
     <div className="form-actions"><button type="button" className="btn subtle" onClick={()=>setEditor(null)}>Отмена</button><button type="submit" className="btn accent" disabled={busy||!title.trim()}><Icon name="check" size={16}/>{busy?'Сохраняю…':'Сохранить задачу'}</button></div>
   </form>;
 }
