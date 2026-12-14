@@ -24,6 +24,6 @@ const goals=read('src/components/RegularGoals.tsx');
 assert.match(goals,/goalEvidence/);
 assert.match(goals,/linked\.done\/linked\.total/);
 assert.match(goals,/goalStats/);
-assert.match(read('src/pages/MvpAnalytics.tsx'),/goalEvidence/);
+assert.match(read('src/pages/MvpAnalytics.tsx'),/ProjectSummary/);
 assert.ok(!read('src/lib/api.ts').includes('goalEvidence'));
 console.log('6.7 static checks: checklist, Bento grid, task properties, Pipeline, linked-task progress OK');

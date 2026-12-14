@@ -11,7 +11,7 @@ import {demoToday,demoTasks,demoGoals,demoCategories,demoOS6,demoGoalHistory} fr
 export type RecentTask={id:string;title:string};
 const recentKey=()=>isQAMode()?'prodesk:recent:qa:'+(readQASession()?.id||'guest'):'prodesk:recent:tg:'+(telegram()?.initDataUnsafe?.user?.id||readBrowserSession()?.userId||'anonymous');
 const readRecent=():RecentTask[]=>{try{const parsed=JSON.parse(localStorage.getItem(recentKey())||'[]');return Array.isArray(parsed)?parsed.filter(x=>typeof x?.id==='string'&&typeof x?.title==='string').slice(0,10):[]}catch{return[]}};
-type Editor={type:'task'|'goal'|'finance'|'workout'|'weight'|'exercise'|'repeat'|'challenge';item?:any;day?:string|null;priority?:TaskPriority} | null;
+type Editor={project?:string;inbox?:boolean;type:'task'|'goal'|'finance'|'workout'|'weight'|'exercise'|'repeat'|'challenge';item?:any;day?:string|null;priority?:TaskPriority} | null;
 export type TaskOrderSection=TaskPriority|'today'|'buffer';
 type AppContextValue={
   demo:boolean;ready:boolean;error:string;status:CloudStatus;tz:string;today:string;day:string;setDay:(d:string)=>void;
@@ -104,15 +104,12 @@ export function AppProvider({children}:{children:React.ReactNode}){
       setDay(prev=>prev===today?actualToday:prev);
       const actualDay=dayRef.current===today?actualToday:dayRef.current;
       const monday=mondayOf(actualToday),{start,end}=metricRange(monday);
-      // Only tasks and goals block the first usable screen. Secondary statistics
-      // are populated afterwards so the user can start working sooner.
-      const [list,goalData]=await Promise.all([
-        request<{daily:Task[];buffer:Task[]}>('dashboard','tasks_list',{day:actualDay}),
-        request<{goals:Goal[];history:GoalPoint[]}>('dashboard','goals_list')
-      ]);
+      // Projects load independently of the day.
+      const list=await request<{daily:Task[];buffer:Task[]}>('dashboard','tasks_list',{day:actualDay});
+
       loadedDayRef.current=actualDay;
-      setTasks(sorted((list.daily||[]).filter(t=>!t.task_options?.archived)));setBuffer(sorted((list.buffer||[]).filter(t=>!t.task_options?.archived)));setGoals(goalData.goals||[]);
-      setGoalHistory(goalData.history||[]);
+      setTasks(sorted((list.daily||[]).filter(t=>!t.task_options?.archived)));setBuffer(sorted((list.buffer||[]).filter(t=>!t.task_options?.archived)));
+
       if(initialWeek===monday)setLegacyRows(initialDashboard.days||[]);
       setStatus('saved');setReady(true);setError('');
       const metricsVersion=++metricsReadVersion.current;
@@ -183,9 +180,10 @@ export function AppProvider({children}:{children:React.ReactNode}){
       committed=true;
       setOS6(old=>({...old,links:[...old.links.filter(link=>link.task_id!==result.id),...(linkedGoalId?[{task_id:result.id,goal_id:linkedGoalId}]:[])]}));
       if(form.categoryId!==undefined)await request('os61','task_category_set',{id:result.id,categoryId:form.categoryId||null});
+      await form.onSaved?.(result.id);
       setEditor(null);haptic();await refreshTasks();setStatus('saved');notify('Задача сохранена');
     }catch(e:any){setStatus('error');
-      if(committed){setEditor(null);notify('Задача сохранена, но не удалось обновить все данные: '+(e.message||'Ошибка связи'));return;}
+      if(committed){setEditor(null);void refreshTasks().catch(()=>{});notify('Задача сохранена, но не удалось обновить все данные: '+(e.message||'Ошибка связи'));return;}
       notify(e.message||'Ошибка сохранения');throw e;
     }
   };
@@ -201,6 +199,7 @@ export function AppProvider({children}:{children:React.ReactNode}){
       if(demo){haptic();setStatus('demo');return;}
       await request('dashboard','task_toggle',{id:task.id,completed:next.completed});
       committed=true;haptic();
+      window.dispatchEvent(new CustomEvent('prodesk:completion',{detail:next}));
       await refreshTasks(task.completed&&!!task.day&&task.day<today);setStatus('saved');
     }catch(e:any){
       if(!committed)setTasks(x=>x.map(t=>t.id===task.id?{...t,completed:task.completed}:t));

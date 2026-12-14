@@ -10,7 +10,7 @@ const w=read('src/pages/Workspace.tsx'),b=read('supabase/06-os8-index.ts');
 assert.doesNotMatch(w,/os-property-submit|requestSubmit\(|Ctrl \+ Enter/);
 assert.match(w,/task_native_patch/);
 assert.match(w,/notesTimer/);
-assert.match(w,/saveField\('goal'/);
+assert.match(w,/<ProjectSelect task=\{task\}/);
 assert.match(w,/os-category-menu/);
 assert.match(w,/Добавить категорию/);
 assert.match(w,/TaskPropertyAppearance fieldKey="category"/);

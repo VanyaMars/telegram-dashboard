@@ -107,7 +107,7 @@ export function SettingsPage(){const{os6,mutate,tz}=useApp();const s=os6.setting
       await mutate('os61','timezone_save',{tz:timezone});}catch{/* reported */}};
   return <div className="page-stack"><PageTitle label="ЛИЧНЫЕ НАСТРОЙКИ" title="Настройки"/><Card><form className="editor-form" onSubmit={save}>
     <SectionHead title="Часовой пояс"/><label>Время и дата<input required value={timezone} onChange={e=>setTimezone(e.target.value)} placeholder="Europe/Moscow"/><span className="tiny-note">Определяется автоматически при первом входе. Можно изменить вручную.</span></label>
-    <p className="settings-goals-note">Планирование целей теперь находится в разделе «Цели»: обычные, амбициозные и с любым сроком.</p>
+    <p>Планирование проектов доступно во вкладке «Оракул».</p>
     <SectionHead title="Напоминания"/><label className="checkbox-inline"><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Включить Telegram-напоминания</label>
     <p className="tiny-note">Автоматическая отправка требует отдельно настроенного Cron. Без него приложение продолжает работать.</p>
     <div className="form-grid"><label>Утро<input type="time" value={morning} onChange={e=>setMorning(e.target.value)}/></label><label>Вечер<input type="time" value={evening} onChange={e=>setEvening(e.target.value)}/></label></div><label>Обзор недели<input type="time" value={weekly} onChange={e=>setWeekly(e.target.value)}/></label>

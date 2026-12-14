@@ -10,7 +10,7 @@ assert.doesNotMatch(app,/case 'income':|case 'focus':|case 'repeats':/);
 assert.doesNotMatch(app,/label:'Страницы'/);assert.match(app,/mobilePrimary/);
 assert.doesNotMatch(core,/today-start-focus/);
 assert.doesNotMatch(core,/Начать фокус|Начать с 5 минут|open\('focus'\)/);
-assert.doesNotMatch(analytics,/focusIncome|Фокус по задачам/);assert.match(analytics,/GoalValues/);assert.match(analytics,/regularGoalValues/);
+assert.doesNotMatch(analytics,/focusIncome|Фокус по задачам/);assert.match(analytics,/ProjectSummary/);assert.doesNotMatch(analytics,/regular_goal_stats/);
 assert.doesNotMatch(pages,/workspaceMode|showPages|mvp-pages-toggle/);
 assert.match(pages,/taskPage/);
 assert.match(pipeline,/LayoutGroup/);assert.match(pipeline,/useReducedMotion/);

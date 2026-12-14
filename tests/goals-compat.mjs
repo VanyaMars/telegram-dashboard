@@ -18,7 +18,7 @@ assert.match(core,/GoalsWorkspace/);
 assert.match(read('src/components/GoalsWorkspace.tsx'),/Закрытые цели/);
 assert.match(core,/Number\.isFinite/);
 assert.match(core,/Старт и цель должны различаться/);
-assert.match(read('src/pages/MvpAnalytics.tsx'),/regularGoalValues/);
+assert.match(read('src/pages/MvpAnalytics.tsx'),/ProjectSummary/);
 assert.match(read('src/components/UI.tsx'),/GoalValues/);
 assert.ok(!read('src/lib/api.ts').includes('goal_target_mode'),'No server fields falsely introduced');
 console.log('Goals compatibility: explicit values, legacy progress semantics, numeric validation OK');

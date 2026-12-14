@@ -10,7 +10,7 @@ import type {Task} from '../types';
 import {TaskIncomeEditor} from '../components/TaskIncome';
 import {TaskPropertyAppearance,DEFAULT_NATIVE_PROPERTIES,type PropertyAppearance} from '../components/TaskPropertyAppearance';
 import {TaskCustomProperties} from '../components/TaskCustomProperties';
-import {useRegularGoals} from '../components/RegularGoals';
+import {ProjectSelect} from '../OracleContext';
 import './workspace.css';
 import '../task-editor.css';
 import '../task-polish.css';
@@ -181,14 +181,13 @@ function PageBlock({block,onInsertBlock,pages,sources,data,openPage,write,refres
 }
 
 function TaskPageProperties({task,onSaved,pipelineProperties}:{task:Task;pageTitle:string;onSaved:()=>Promise<void>;pipelineProperties:ReturnType<typeof taskPipelineProperties>}){
- const {categories,saveCategory,syncTaskCategory,goals,os6}=useApp();const {goals:regularGoals}=useRegularGoals();
+ const {categories,saveCategory,syncTaskCategory,goals,os6}=useApp();
  const [day,setDay]=useState(task.day||'');
  const [categoryId,setCategoryId]=useState(task.os61_category_id||categories.find(c=>c.name===task.sphere)?.id||'');
  const [notesVisible,setNotesVisible]=useState(task.task_options?.notesVisible ?? !!task.notes);
  const [hiddenNative,setHiddenNative]=useState<string[]>(task.task_options?.hiddenNativeProperties||[]);
  const [notes,setNotes]=useState(task.notes||''),[categoryOpen,setCategoryOpen]=useState(false),[addingCategory,setAddingCategory]=useState(false),[categoryName,setCategoryName]=useState(''),[categoryBusy,setCategoryBusy]=useState(false);
- const link=os6.links.find(x=>x.task_id===task.id)?.goal_id||'';
- const [goalId,setGoalId]=useState(link?'amb:'+link:'');
+
  const [appearance,setAppearance]=useState<Record<string,PropertyAppearance>>(DEFAULT_NATIVE_PROPERTIES);
  const [status,setStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle'),[error,setError]=useState('');
  const [lastFailed,setLastFailed]=useState<{key:string;value:any;kind?:string}|null>(null);
@@ -200,7 +199,7 @@ function TaskPageProperties({task,onSaved,pipelineProperties}:{task:Task;pageTit
  const names=(key:string)=>appearance[key]||DEFAULT_NATIVE_PROPERTIES[key];
  const hideNative=async(key:string,hidden:boolean)=>{const next=hidden?[...new Set([...hiddenNative,key])]:hiddenNative.filter(x=>x!==key);setHiddenNative(next);try{await request('os8','task_options_set',{taskId:task.id,patch:{hiddenNativeProperties:next}});await onSaved()}catch(e:any){setHiddenNative(hiddenNative);setError(e.message||'Не удалось изменить видимость свойства')}};
  useEffect(()=>{let active=true;request<{fields:Record<string,PropertyAppearance>}>('os8','task_native_fields').then(r=>{if(active)setAppearance({...DEFAULT_NATIVE_PROPERTIES,...r.fields})}).catch(e=>{if(active)setError(e.message||'Не удалось загрузить настройки свойств')});return()=>{active=false}},[task.id]);
- useEffect(()=>{let active=true;void request<{goalId:string|null}>('os9','regular_goal_get',{taskId:task.id}).then(r=>{if(active&&r.goalId)setGoalId('reg:'+r.goalId)}).catch(()=>{});return()=>{active=false}},[task.id]);
+
  const saveField=(key:string,value:any,kind?:string)=>{
   const patch={key,value,kind};pending.current+=1;setStatus('saving');setError('');
   const savingKey='native:'+task.id+':'+key+':'+pending.current;reportSaveState(savingKey,'saving');
@@ -242,7 +241,7 @@ function TaskPageProperties({task,onSaved,pipelineProperties}:{task:Task;pageTit
    {!hiddenNative.includes("priority")&&<TaskPriorityField task={task} onSaved={onSaved} appearance={names('priority')} onAppearanceChange={(name,icon)=>changeAppearance('priority',name,icon)} onRemove={()=>void hideNative('priority',true)}/>}
    {!hiddenNative.includes("day")&&<div className="os-property-row"><TaskPropertyAppearance fieldKey="day" {...names('day')} onChange={(name,icon)=>changeAppearance('day',name,icon)} onRemove={()=>void hideNative('day',true)}/><div className="os-property-value"><input aria-label={names('day').name} type="date" value={day} onChange={e=>{const v=e.target.value;setDay(v);saveField('day',v||null)}}/>{day&&<button type="button" className="os-property-clear" onClick={()=>{setDay('');saveField('day',null)}}>В буфер</button>}</div></div>}
    {!hiddenNative.includes("deadline")&&<TaskDeadlineField task={task} onSaved={onSaved} appearance={names('deadline')} onAppearanceChange={(name,icon)=>changeAppearance('deadline',name,icon)} onRemove={()=>void hideNative('deadline',true)}/>}
-   {!hiddenNative.includes("goal")&&<div className="os-property-row"><TaskPropertyAppearance fieldKey="goal" {...names('goal')} onChange={(name,icon)=>changeAppearance('goal',name,icon)} onRemove={()=>void hideNative('goal',true)}/><select aria-label={names('goal').name} value={goalId} onChange={e=>{const v=e.target.value;setGoalId(v);saveField('goal',v?v.slice(4):null,v.startsWith('amb:')?'strategic':v.startsWith('reg:')?'regular':'none')}}><option value="">Без цели</option><optgroup label="Обычные цели">{regularGoals.map(g=><option key={g.id} value={'reg:'+g.id}>{g.title}</option>)}</optgroup><optgroup label="Амбициозные цели">{goals.map(g=><option key={g.id} value={'amb:'+g.id}>{g.title}</option>)}</optgroup></select></div>}
+   <div className="os-property-row"><span>Проект</span><ProjectSelect task={task}/></div>
    {notesVisible&&<div className="os-property-row os-property-row-long"><TaskPropertyAppearance fieldKey="notes" {...names('notes')} onChange={(name,icon)=>changeAppearance('notes',name,icon)} onRemove={()=>{setNotesVisible(false);void request('os8','task_options_set',{taskId:task.id,patch:{notesVisible:false}})}}/><textarea aria-label={names('notes').name} value={notes} rows={2} maxLength={6000} onChange={e=>onNotesChange(e.target.value)} onBlur={flushNotes} placeholder="Контекст и ссылки…"/></div>}
   </div>
   <TaskCustomProperties taskId={task.id} pipelineProperties={hiddenNative.includes('progress')?[]:pipelineProperties} progressAppearance={names('progress')} onProgressAppearance={(name,icon)=>changeAppearance('progress',name,icon)} onRemoveProgress={()=>void hideNative('progress',true)} hiddenNativeProperties={[...hiddenNative,...(!notesVisible?['notes']:[])]} onRestoreNative={key=>{if(key==='notes'){setNotesVisible(true);void request('os8','task_options_set',{taskId:task.id,patch:{notesVisible:true}})}else void hideNative(key,false)}}/>
