@@ -4,13 +4,24 @@ import { request } from './lib/api';
 import type { Task } from './types';
 
 export type ProjectLink = { id: string; inbox: boolean; direction: string; sprint: boolean; minutes: number };
-export type Project = {
+export type Sprint = {
   id: string;
-  name: string;
   result: string;
   start: string;
   end: string;
   minutes: number;
+  ids: string[];
+  status: 'draft' | 'active' | 'closed';
+  summary?: string;
+};
+export type Project = {
+  created: string;
+  cycles: Sprint[];
+  ideas: { id: string; text: string; metric: string; fact: string; decision: string }[];
+  previous: number;
+  id: string;
+  name: string;
+
   archived: boolean;
   directions: { id: string; name: string; priority: number }[];
   links: ProjectLink[];
@@ -58,6 +69,29 @@ function useStore() {
       if (demo) throw Error('Для работы с проектами войди в ProDesk.');
       const s = await request<Snapshot>('os6', 'oracle_read');
       if (!Array.isArray(s.projects) || !Array.isArray(s.tasks)) throw Error('Обнови сервер Оракула.');
+      for (const project of s.projects) {
+        if (!project.cycles) {
+          const legacy = project as Project & Pick<Sprint, 'result' | 'start' | 'end' | 'minutes'>;
+          const { result, start, end, minutes } = legacy;
+          project.created = project.log.at(-1)?.at || start;
+          project.previous = project.log.filter(
+            (l) => l.text.startsWith('Спринт ') && l.text.includes('Готово'),
+          ).length;
+          project.ideas = [];
+          project.cycles = [
+            {
+              id: project.id,
+              result,
+              start,
+              end,
+              minutes,
+              status: 'active',
+              ids: project.links.filter((l) => l.sprint).map((l) => l.id),
+            },
+          ];
+          for (const key of ['start', 'end', 'minutes', 'result']) Reflect.deleteProperty(project, key);
+        }
+      }
       if (n === version.current) setSnapshot(s);
     } catch (e: any) {
       if (n === version.current) setError(e.message);
@@ -83,6 +117,15 @@ function useStore() {
       const { revision, projects } = current.current;
       const next = structuredClone(projects);
       change(next);
+      for (const p of next) {
+        const ids = new Set(p.links.map((l) => l.id));
+        for (const cycle of p.cycles)
+          if (cycle.status !== 'closed') cycle.ids = cycle.ids.filter((id) => ids.has(id));
+        for (const l of p.links) {
+          l.inbox = false;
+          l.sprint = p.cycles.some((c) => c.status === 'active' && c.ids.includes(l.id));
+        }
+      }
       const r = await request<{ revision: number }>('os6', 'oracle_save', { projects: next, revision });
       setSnapshot({ ...current.current, projects: next, revision: r.revision });
       return true;
