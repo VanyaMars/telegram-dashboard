@@ -1,12 +1,13 @@
+import {ProjectSummary} from './Oracle';
 import React,{useEffect,useMemo,useState} from 'react';
 import {useApp} from '../AppContext';
-import {useRegularGoals,goalEvidence,regularGoalValues} from '../components/RegularGoals';
+
 import {Icon} from '../components/Icons';
 import {Card,ProgressBar,SectionHead} from '../components/UI';
 import {MotionNumber} from '../components/MotionNumber';
-import {GoalValues} from '../components/GoalValues';
+
 import {getIncomeSummary,IncomeSummary} from '../lib/earnings';
-import {dateAdd,monthStart,goalProgress,prettyDay,progress,shortDay} from '../lib/date';
+import {dateAdd,monthStart,prettyDay,progress,shortDay} from '../lib/date';
 import {request} from '../lib/api';
 import type {DayMetrics} from '../types';
 
@@ -15,19 +16,18 @@ const currencySymbol=(c:string)=>({RUB:'₽',USD:'$',EUR:'€'} as Record<string
 type WindowSize=7|30|90;
 const keys:[WindowSize,string][]=[[7,'7 дней'],[30,'Месяц'],[90,'90 дней']];
 export function MvpAnalyticsPage(){
- const {today,goals,os6,metrics,open,demo,buffer,categories}=useApp();const {goals:regularGoals,goalStats}=useRegularGoals();
+ const {today,os6,metrics,open,demo,buffer,categories}=useApp();
  const [period,setPeriod]=useState<WindowSize>(30),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const [days,setDays]=useState<Record<string,DayMetrics>>(metrics),[income,setIncome]=useState<IncomeSummary>({totals:{},daily:{},count:0});
- const [goalLinks,setGoalLinks]=useState<Record<string,{total:number;done:number}>>({});
 
  const start=period===30?monthStart(today):dateAdd(today,-period+1);const dates=useMemo(()=>{const count=period===30?Math.round((Date.parse(today+'T12:00:00Z')-Date.parse(start+'T12:00:00Z'))/86400000)+1:period;return Array.from({length:count},(_,i)=>dateAdd(start,i))},[start,period,today]);
  useEffect(()=>{let active=true;const read=async()=>{if(demo){setDays(metrics);return}setLoading(true);setError('');
-   try{const results=await Promise.allSettled([request<{days:Record<string,DayMetrics>}>('os6','metrics',{start,end:today}),getIncomeSummary(start,today),request<{stats:Record<string,{total:number;done:number}>}>('os9','regular_goal_stats')]);
+   try{const results=await Promise.allSettled([request<{days:Record<string,DayMetrics>}>('os6','metrics',{start,end:today}),getIncomeSummary(start,today)]);
     if(!active)return;
     if(results[0].status==='fulfilled')setDays(results[0].value.days||{});
     if(results[1].status==='fulfilled')setIncome(results[1].value);
-    if(results[2].status==='fulfilled')setGoalLinks(results[2].value.stats||{});
-    const failed=results.map((r,i)=>r.status==='rejected'?(i===0?'os6.metrics':i===1?'os9.income_summary':'os9.regular_goal_stats'):null).filter(Boolean);
+
+    const failed=results.map((r,i)=>r.status==='rejected'?(i===0?'os6.metrics':'os9.income_summary'):null).filter(Boolean);
     if(failed.length)setError('Не удалось загрузить: '+failed.join(', ')+'. Проверь Logs этих функций в Supabase.');
    }catch(e:any){if(active)setError(e.message||'Не удалось загрузить статистику')}
    finally{if(active)setLoading(false)}};
@@ -35,8 +35,7 @@ export function MvpAnalyticsPage(){
   return()=>{active=false;window.removeEventListener('os9:income-changed',refresh)};
  },[start,today,demo]);
  const completed=dates.reduce((sum,d)=>sum+(days[d]?.tasks||0),0);
- const goalAvg=regularGoals.length?Math.round(regularGoals.reduce((v,g)=>v+goalEvidence(g,goalStats).progress,0)/regularGoals.length):0;
- const ambitiousAvg=goals.length?Math.round(goals.reduce((v,g)=>v+goalProgress(g),0)/goals.length):0;
+
  const daysPlanned=dates.filter(d=>Number(days[d]?.important||0)>0);
  const mainDone=daysPlanned.filter(d=>Number(days[d]?.done_important||0)>=Number(days[d]?.important||0)).length;
  const challenges=os6.challenges.map(c=>({id:c.id,title:c.title,target:c.target_days,days:os6.challengeDays.filter(d=>d.challenge_id===c.id).length}));
@@ -49,11 +48,10 @@ export function MvpAnalyticsPage(){
  const backlog=categories.map(c=>({id:c.id,name:c.name,color:c.color,count:buffer.filter(t=>t.os61_category_id===c.id||t.sphere===c.name).length})).filter(c=>c.count>0).sort((a,b)=>b.count-a.count);
  const untagged=buffer.length-backlog.reduce((v,c)=>v+c.count,0);
  return <div className="page-stack mvp-analytics">
-  <div className="page-heading"><div><p className="eyebrow">ПРОГРЕСС И РЕЗУЛЬТАТ</p><h1>Аналитика</h1><p>Цели, действия, дисциплина и подтверждённый доход</p></div><div className="mvp-period" role="group" aria-label="Период аналитики">{keys.map(([n,label])=><button key={n} className={period===n?'selected':''} onClick={()=>setPeriod(n)} aria-pressed={period===n}>{label}</button>)}</div></div>
-  {error&&<Card><p role="alert" className="os-inline-error">{error}. Проверь Edge Function os9 и её журналы: Data API / Secrets / Verify JWT. Задачи и цели доступны независимо.</p></Card>}
+  <div className="page-heading"><div><p className="eyebrow">ПРОГРЕСС И РЕЗУЛЬТАТ</p><h1>Аналитика</h1><p>Проекты, действия, дисциплина и подтверждённый доход</p></div><div className="mvp-period" role="group" aria-label="Период аналитики">{keys.map(([n,label])=><button key={n} className={period===n?'selected':''} onClick={()=>setPeriod(n)} aria-pressed={period===n}>{label}</button>)}</div></div>
+  {error&&<Card><p role="alert" className="os-inline-error">{error}. Проверь Edge Function os9 и её журналы: Data API / Secrets / Verify JWT. Задачи и проекты доступны независимо.</p></Card>}
   <div className="mvp-kpi-grid">
-   <Card className="mvp-kpi"><span>Цели</span><strong><MotionNumber value={goalAvg}/>%</strong><ProgressBar value={goalAvg}/><small>{regularGoals.length} целей · текущий прогресс</small><button onClick={()=>open('goals')}>Смотреть цели <Icon name="right" size={15}/></button></Card>
-   <Card className="mvp-kpi"><span>Стратегические цели</span><strong><MotionNumber value={ambitiousAvg}/>%</strong><ProgressBar value={ambitiousAvg}/><small>{goals.length} целей · текущий прогресс</small><button onClick={()=>open('goals')}>Смотреть цели <Icon name="right" size={15}/></button></Card>
+
    <Card className="mvp-kpi"><span>Выполненные задачи</span><strong><MotionNumber value={completed}/></strong><small>{period===30?'С начала месяца':`За выбранные ${period} дней`}</small><button onClick={()=>open('today')}>К задачам <Icon name="right" size={15}/></button></Card>
    <Card className="mvp-kpi"><span>Дисциплина</span><strong><MotionNumber value={mainDone}/><small> / {daysPlanned.length}</small></strong><ProgressBar value={progress(mainDone,daysPlanned.length)}/><small>Дней с закрытым главным планом (из дней с планом)</small><button onClick={()=>open('discipline')}>История <Icon name="right" size={15}/></button></Card>
   </div>
@@ -69,11 +67,7 @@ export function MvpAnalyticsPage(){
   <Card><div className="card-title-row"><div><span className="eyebrow">ЛИЧНЫЕ ВЫЗОВЫ</span><h2>Прогресс вызовов</h2></div><button className="btn text" onClick={()=>open('challenges')}>Все вызовы <Icon name="right" size={16}/></button></div>
    {!challenges.length?<p className="mvp-muted">Пока нет активных вызовов. Можно начать с небольшого ежедневного действия.</p>:<div className="mvp-challenge-grid">{challenges.map(c=><div key={c.id} className="mvp-challenge"><div><strong>{c.title}</strong><span>{c.days}/{c.target} дней</span></div><ProgressBar value={progress(c.days,c.target)}/></div>)}</div>}
   </Card>
-    <Card><SectionHead title="Цели и связь с действиями"/><p className="mvp-muted">Если у обычной цели есть связанные задачи, её процент рассчитывается автоматически. Показатели с целевыми значениями и задачи формируют прогресс автоматически. Историю из одного значения не строим.</p><div className="mvp-goals-list">{regularGoals.slice(0,5).map(g=>{const measure=regularGoalValues(g,goalStats);return <div key={g.id}>
- <span>{g.title}{goalLinks[g.id]?.total?` · ${goalLinks[g.id].done}/${goalLinks[g.id].total} связанных задач`:''}</span>
- <strong>{goalEvidence(g,goalStats).progress}%</strong>
- {measure.target>0&&<GoalValues current={measure.current} target={measure.target} unit={measure.unit} compact/>}
- <ProgressBar value={goalEvidence(g,goalStats).progress}/><small>{measure.source}</small>
- </div>})}</div><button className="btn text" onClick={()=>open('goals')}>Управлять целями <Icon name="right" size={16}/></button></Card>
+<ProjectSummary/>
+
  </div>;
 }

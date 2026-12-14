@@ -129,19 +129,19 @@ for(const width of [320,360,390,430,768,1440]){
  });
 }
 
-test('F01: regular goal dialog stays above ambitious cards and saves by mouse click',async({page})=>{
+test('F01: project dialog stays above cards and saves by mouse click',async({page})=>{
  await enter(page);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await page.getByRole('button',{name:'Цель',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'Новая цель'});
+ await page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'}).click();
+ await page.getByRole('button',{name:'+ Создать проект',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Новый проект'});
  await expect(dialog).toBeVisible();
- await dialog.getByRole('textbox',{name:'Название'}).fill('QA цель: доступность окна');
- await dialog.getByRole('button',{name:'Сохранить'}).click();
+ await dialog.getByRole('textbox',{name:'Название'}).fill('QA проект: доступность окна');
+ await dialog.getByRole('button',{name:'Создать'}).click();
  await expect(dialog).toHaveCount(0);
- await expect(page.getByText('QA цель: доступность окна')).toBeVisible();
+ await expect(page.getByText('QA проект: доступность окна')).toBeVisible();
  await page.reload();
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await expect(page.getByText('QA цель: доступность окна')).toBeVisible();
+ await page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'}).click();
+ await expect(page.getByText('QA проект: доступность окна')).toBeVisible();
 });
 
 test('F02: a task-page editor and nested blocks return directly to Buffer',async({page})=>{
@@ -159,13 +159,13 @@ for(const width of [320,390,430,1440]){
  test('6.7.1: dialog and page navigation fit '+width+'px',async({page})=>{
   await page.setViewportSize({width,height:830});
   await enter(page);
-  const nav=page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'});
+  const nav=page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'});
   if(width<=860)await page.getByRole('button',{name:'Открыть меню'}).click();
   await nav.click();
-  await page.getByRole('button',{name:'Цель',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Новая цель'});
+  await page.getByRole('button',{name:'+ Создать проект',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Новый проект'});
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Сохранить'})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Создать'})).toBeVisible();
   const dimensions=await page.evaluate(()=>({doc:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}));
   expect(dimensions.doc).toBeLessThanOrEqual(dimensions.viewport+2);
  });
@@ -182,11 +182,11 @@ test('6.7.2 F03: selected section, date and Back/Forward survive reload',async({
  await page.reload();
  await expect(todayNav).toHaveAttribute('aria-current','page');
  await expect(page.locator('.today-date-trigger > span')).toHaveText(selected!);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
+ await page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'}).click();
  await page.goBack();
  await expect(todayNav).toHaveAttribute('aria-current','page');
  await page.goForward();
- await expect(page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'})).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'})).toHaveAttribute('aria-current','page');
 });
 
 test('6.9.1 guest: task editor accessible, no separate Pages catalog',async({page})=>{
@@ -246,27 +246,27 @@ for(const width of [320,390,430,1440]){
  });
 }
 
-test('6.8 foundations: keyboard activation on a goal card and shared selection',async({page})=>{
+test('6.8 foundations: keyboard activation on the projects shortcut and shared selection',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});
  await enter(page);
- const goal=page.locator('.goal-mini[role="button"]').first();
+ const goal=page.getByRole('button',{name:'Все проекты'}).first();
  await expect(goal).toBeVisible();
  await goal.focus();
  await page.keyboard.press('Enter');
- await expect(page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'})).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'})).toHaveAttribute('aria-current','page');
  await expect(page.locator('.premium-nav-selection')).toHaveCount(1);
  await page.locator('.sidebar-scroll').getByRole('button',{name:'Сегодня'}).click();
  await expect(page.locator('.sidebar-scroll').getByRole('button',{name:'Сегодня'})).toHaveAttribute('aria-current','page');
  await expect(page.locator('.premium-nav-selection')).toHaveCount(1);
 });
 
-test('6.9 foundations: reduced motion keeps Goal page usable',async({page})=>{
+test('6.9 foundations: reduced motion keeps Oracle usable',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  await enter(page);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await expect(page.locator('.goal-work-card').first()).toBeVisible();
- await page.locator('.goal-work-card').first().click();
- await expect(page.locator('.goal-detail-hero')).toBeVisible();
+ await page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'}).click();
+ await expect(page.getByRole('button',{name:'+ Создать проект'})).toBeVisible();
+ await page.getByRole('button',{name:'+ Создать проект'}).click();
+ await expect(page.getByRole('dialog',{name:'Новый проект'})).toBeVisible();
  const transform=await page.locator('main.app-content .motion-route').evaluate(el=>getComputedStyle(el).transform);
  expect(transform).toBe('none');
 });
@@ -442,128 +442,7 @@ test('6.9.1: mobile task page has Back to Buffer, not a Pages tab',async({page})
  expect(dimensions.doc).toBeLessThanOrEqual(dimensions.width+2);
 });
 
-test('6.9 Goals: linked goal card opens tasks and analytics',async({page})=>{
- await enter(page);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await expect(page.getByRole('heading',{name:'Стратегические цели'})).toBeVisible();
- const card=page.locator('.goal-work-card').filter({hasText:'Собрать работающий MVP'});
- await expect(card).toBeVisible();
- await expect(card).toContainText(/Активна \d+/);
- await card.click();
- await expect(page.locator('.goal-detail-hero')).toContainText('Собрать работающий MVP');
- await page.getByRole('tab',{name:'Задачи'}).click();
- await expect(page.locator('.goal-task-summary')).toBeVisible();
- await page.getByRole('tab',{name:'Аналитика'}).click();
- await expect(page.getByRole('heading',{name:'Аналитика показателей'})).toBeVisible();
- await page.getByRole('button',{name:'Все цели'}).click();
- await expect(page.locator('.goal-work-card').filter({hasText:'Собрать работающий MVP'})).toBeVisible();
-});
-test('6.9 Goals: strategic numeric goal edit, decreasing progress and reload',async({page})=>{
- await enter(page);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- const card=page.locator('.goal-work-card').filter({hasText:'Вес 90 кг'});
- await expect(card).toBeVisible();
- await card.click();
- await page.getByRole('button',{name:'Свойства'}).click();
- const dialog=page.getByRole('dialog',{name:'Изменить цель'});
- await expect(dialog).toContainText('Снижение');
- await expect(dialog).toContainText('41% пути от старта');
- await dialog.getByRole('spinbutton',{name:'Целевое значение'}).fill('');
- await expect(dialog.getByRole('button',{name:'Сохранить'})).toBeDisabled();
- await dialog.getByRole('spinbutton',{name:'Целевое значение'}).fill('90');
- await dialog.getByRole('button',{name:'Сохранить'}).click();
- await expect(dialog).toHaveCount(0);
- await page.reload();
- await expect(page.locator('.goal-detail-hero')).toBeVisible();
-});
-test('6.9.1: ordinary and featured indicators persist separately from plain notes',async({page})=>{
- await enter(page);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await page.getByRole('button',{name:'Цель',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'Новая цель'});
- await dialog.getByRole('textbox',{name:'Название'}).fill('Клиенты в ноябре');
- await dialog.getByRole('button',{name:'Сохранить'}).click();
- await expect(dialog).toHaveCount(0);
- await page.locator('.goal-work-card').filter({hasText:'Клиенты в ноябре'}).click();
- await page.getByRole('button',{name:'Добавить показатель'}).click();
- const first=page.locator('.goal-field-editor').first();
- await first.getByRole('textbox',{name:'Название'}).fill('Клиенты');
- await first.getByRole('spinbutton',{name:'Значение'}).fill('1');
- await first.getByRole('spinbutton',{name:'Цель'}).fill('10');
- await first.getByRole('checkbox',{name:'Показывать на карточке'}).check();
- await page.locator('.goal-fields-actions').getByRole('button',{name:'Добавить показатель'}).click();
- const second=page.locator('.goal-field-editor').nth(1);
- await second.getByRole('textbox',{name:'Название'}).fill('Контакт');
- await second.getByRole('combobox',{name:'Тип'}).selectOption('text');
- await second.getByRole('textbox',{name:'Значение'}).fill('Анна');
- await page.getByRole('button',{name:'Сохранить изменения'}).click();
- await expect(page.locator('.goal-save-status')).toContainText('Показатели и заметки сохранены');
- await expect(page.locator('.goal-metric-preview')).toHaveCount(2);
- await expect(page.locator('.goal-featured-tile')).toHaveCount(1);
- const local=await page.evaluate(()=>{
-  const session=JSON.parse(localStorage.getItem('personal-os:qa:session:v1')||'{}');
-  const d=JSON.parse(localStorage.getItem('personal-os:qa:data:v1:'+session.id)||'{}');
-  const goal=d.regularGoals.find((g:any)=>g.title==='Клиенты в ноябре');
-  return {notes:goal.description,doc:d.goalDocuments['regular:'+goal.id]};
- });
- expect(local.notes).not.toContain('PERSONAL_OS_GOAL_DOCUMENT_V1');
- expect(local.doc.fields).toHaveLength(2);
- await page.reload();
- await expect(page.locator('.goal-metric-preview')).toHaveCount(2);
- await expect(page.locator('.goal-metric-preview').last()).toContainText('Анна');
- await page.getByRole('button',{name:'Все цели'}).click();
- const card=page.locator('.goal-work-card').filter({hasText:'Клиенты в ноябре'});
- await expect(card).toContainText('Клиенты');
- await expect(card).not.toContainText('Анна');
- await card.click();
- await page.getByRole('button',{name:'Закрыть цель'}).click();
- await expect(page.locator('.goal-detail-state')).toContainText('Закрыта');
- await page.getByRole('button',{name:'Все цели'}).click();
- await page.getByRole('tab',{name:'Закрытые цели'}).click();
- await expect(page.locator('.goal-work-card').filter({hasText:'Клиенты в ноябре'})).toBeVisible();
- await page.locator('.goal-work-card').filter({hasText:'Клиенты в ноябре'}).click();
- await page.getByRole('button',{name:'Вернуть в активные'}).click();
- await page.getByRole('button',{name:'Все цели'}).click();
- await page.getByRole('tab',{name:'Активные'}).click();
- await expect(page.locator('.goal-work-card').filter({hasText:'Клиенты в ноябре'})).toBeVisible();
-});
-
-test('6.9 Goals: a new goal task survives reload with the same ID',async({page})=>{
- await enter(page);
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await page.locator('.goal-work-card').filter({hasText:'Собрать работающий MVP'}).click();
- await page.getByRole('tab',{name:'Задачи'}).click();
- const input=page.getByRole('textbox',{name:'Новая задача в Буфере'});
- await input.fill('Новая задача цели 6.9');
- await page.getByRole('button',{name:'Создать и привязать'}).click();
- await expect(page.locator('.goal-task-summary')).toContainText('3');
- await page.reload();
- await page.getByRole('tab',{name:'Задачи'}).click();
- await expect(page.locator('.goal-task-open').filter({hasText:'Новая задача цели 6.9'})).toHaveCount(1);
- const previous=await page.evaluate(()=>{
-  const session=JSON.parse(localStorage.getItem('personal-os:qa:session:v1')||'{}');
-  const d=JSON.parse(localStorage.getItem('personal-os:qa:data:v1:'+session.id)||'{}');
-  const task=d.tasks.find((t:any)=>t.title==='Новая задача цели 6.9');
-  return {id:task.id,goalId:d.regularLinks[task.id]};
- });
- await page.locator('.goal-task-row').filter({hasText:'Новая задача цели 6.9'}).getByRole('checkbox').check();
- await expect(page.locator('.goal-task-row').filter({hasText:'Новая задача цели 6.9'}).getByRole('checkbox')).toBeChecked();
- const after=await page.evaluate(()=>{
-  const session=JSON.parse(localStorage.getItem('personal-os:qa:session:v1')||'{}');
-  const d=JSON.parse(localStorage.getItem('personal-os:qa:data:v1:'+session.id)||'{}');
-  const task=d.tasks.find((t:any)=>t.title==='Новая задача цели 6.9');
-  return {id:task.id,day:task.day,completed:task.completed,goalId:d.regularLinks[task.id]};
- });
- expect(after.id).toBe(previous.id);
- expect(after.goalId).toBe(previous.goalId);
- expect(after.day).toBeTruthy();
- expect(after.completed).toBe(true);
- await page.reload();
- await page.getByRole('tab',{name:'Задачи'}).click();
- await expect(page.locator('.goal-task-row').filter({hasText:'Новая задача цели 6.9'}).getByRole('checkbox')).toBeChecked();
-});
-
-test('6.9.1 integration: Buffer→Today→Goals→task page→Analytics',async({page})=>{
+test('6.9.1 integration: Buffer→Today→Oracle→task page→Analytics',async({page})=>{
  const calls:string[]=[];
  page.on('request',r=>{if(r.url().includes('/functions/v1/'))calls.push(r.url())});
  await enter(page);
@@ -579,8 +458,8 @@ test('6.9.1 integration: Buffer→Today→Goals→task page→Analytics',async({
  await selectedTask.click();
  await expect(selectedTask.locator('input[type="checkbox"]')).toBeChecked();
  await picker.getByRole('button',{name:/Добавить выбранные/}).click();
- await page.locator('.sidebar-scroll').getByRole('button',{name:'Цели'}).click();
- await expect(page.locator('.goal-work-grid').first()).toBeVisible();
+ await page.locator('.sidebar-scroll').getByRole('button',{name:'Оракул'}).click();
+ await expect(page.locator('.oracle').getByRole('heading',{name:'Оракул'})).toBeVisible();
  await openSampleTaskPage(page);
  await page.getByRole('button',{name:'Назад'}).click();
  await expect(page.locator('.buffer-mvp')).toBeVisible();
@@ -592,14 +471,14 @@ test('6.9.1 integration: Buffer→Today→Goals→task page→Analytics',async({
 });
 
 for(const width of [320,390,430,1440]){
- test('6.9.1: Goals/Buffer/Analytics fit '+width+'px',async({page})=>{
+ test('6.9.1: Oracle/Buffer/Analytics fit '+width+'px',async({page})=>{
   await page.setViewportSize({width,height:830});
   await enter(page);
   for(const route of ['buffer','goals','analytics']){
    await page.goto(entry+'#/tab/'+route);
    await expect(page.locator('main.app-content .motion-route')).toBeVisible();
    if(route==='buffer')await expect(page.locator('.buffer-mvp')).toBeVisible();
-   else if(route==='goals')await expect(page.locator('.goal-work-grid').first()).toBeVisible();
+   else if(route==='goals')await expect(page.locator('.oracle').getByRole('heading',{name:'Оракул'})).toBeVisible();
    else await expect(page.getByRole('heading',{name:'Полученный доход'})).toBeVisible();
    const dim=await page.evaluate(()=>({doc:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));
    expect(dim.doc,'Overflow '+width+'px '+route).toBeLessThanOrEqual(dim.width+2);

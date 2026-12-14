@@ -220,6 +220,50 @@ Deno.serve(async(req:Request)=>{
     const db=admin(),uid=user.id;
     const s=await ensureSettings(db,uid);
     const action=String(b.action||"");
+    if(action==="oracle_read" || action==="oracle_save"){
+      const table="prodesk_oracle";
+      if(action==="oracle_save"){
+        const {projects,revision}=b;
+        const invalid=()=>out({error:"Проверь данные проекта"},400);
+        if(!Array.isArray(projects)||JSON.stringify(projects).length>1500000||!Number.isSafeInteger(revision)||revision<0)return invalid();
+        const keys=new Set<string>(),tasks=new Set<string>();
+        const text=(x:unknown)=>typeof x==="string";
+        for(const p of projects){
+          if(!uuid(p?.id)||keys.has(p.id)||!str(p.name,100)||!text(p.result)||!dateOK(p.start)||!dateOK(p.end)||p.end<p.start||
+            typeof p.archived!=="boolean"||!Number.isSafeInteger(p.minutes)||p.minutes<1||
+            !Array.isArray(p.directions)||!Array.isArray(p.links)||!Array.isArray(p.log))return invalid();
+          keys.add(p.id);
+          if(p.directions.some((d:any)=>!uuid(d?.id)||!str(d.name,150)||![0,1,2,3].includes(d.priority))||
+            p.log.some((l:any)=>!text(l?.at)||!text(l.text)))return invalid();
+          for(const l of p.links){
+            if(!uuid(l?.id)||tasks.has(l.id)||typeof l.inbox!=="boolean"||typeof l.sprint!=="boolean"||!Number.isSafeInteger(l.minutes)||l.minutes<0||
+              (l.direction!==""&&!p.directions.some((d:any)=>d.id===l.direction)))return invalid();
+            tasks.add(l.id);
+          }
+        }
+        // Old links can refer to deleted tasks (Undo restores the same ID).
+        const current=await must(db.from(table).select("*").eq("telegram_user_id",uid).maybeSingle());
+        const stale=()=>out({error:"Проекты изменились. Обнови данные и повтори действие."},409);
+        if((current?.revision??0)!==revision)return stale();
+        for(const project of current?.projects||[])for(const link of project.links)tasks.delete(link.id);
+        const ids=[...tasks];
+        for(let i=0;i<ids.length;i+=100){
+          const batch=ids.slice(i,i+100);
+          const owned=await must(db.from("personal_tasks").select("id").eq("telegram_user_id",uid).in("id",batch));
+          if(owned.length!==batch.length)return invalid();
+        }
+        const data={revision:revision+1,projects};
+        const result=current?await db.from(table).update(data).eq("telegram_user_id",uid).eq("revision",revision).select("revision").maybeSingle()
+          :await db.from(table).insert({...data,telegram_user_id:uid}).select("revision").single();
+        if(result.error?.code==="23505"||(!result.error&&!result.data))return stale();
+        if(result.error)throw result.error;
+        return out({ok:true,revision:revision+1});
+      }
+      const doc=await must(db.from(table).select("revision,projects").eq("telegram_user_id",uid).maybeSingle())||{revision:0,projects:[]};
+      const ids=doc.projects.flatMap((p:any)=>p.links.map((l:any)=>l.id)),tasks=[];
+      for(let i=0;i<ids.length;i+=100)tasks.push(...await must(db.from("personal_tasks").select("*").eq("telegram_user_id",uid).in("id",ids.slice(i,i+100))));
+      return out({ok:true,...doc,tasks});
+    }
     if(action==="bootstrap")return await bootstrap(db,uid,s);
     if(action==="metrics")return await metrics(db,uid,b);
     if(action==="calendar"){

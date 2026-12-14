@@ -1,3 +1,4 @@
+import {ProjectSelect,useOracle} from '../OracleContext';
 import React,{useRef,useState} from 'react';
 import {useApp,type TaskOrderSection} from '../AppContext';
 import type {Task} from '../types';
@@ -56,43 +57,42 @@ export function TaskList({items,zone,label,emptyMessage,cardMeta}:{items:Task[];
   </div>;
 }
 function TaskRow({task,zone,meta,dragging,targeted,dragProps}:{task:Task;zone:Zone;meta?:TaskCardMeta;dragging:boolean;targeted:boolean;dragProps:any}){
-  const {categories,toggleTask,reorder,deleteTask,os6,goals,openTaskPage,saveTask,setTaskPriority}=useApp();const [menu,setMenu]=useState(false),[emojiMenu,setEmojiMenu]=useState(false),[emoji,setEmoji]=useState('📋'),[goalPicker,setGoalPicker]=useState(false),[regularGoals,setRegularGoals]=useState<Array<{id:string;title:string}>>([]),[actionError,setActionError]=useState('');
+  const {categories,toggleTask,reorder,deleteTask,openTaskPage,setTaskPriority}=useApp();const [menu,setMenu]=useState(false),[emojiMenu,setEmojiMenu]=useState(false),[emoji,setEmoji]=useState('📋'),[planPicker,setPlanPicker]=useState(false);const oracle=useOracle();
  React.useEffect(()=>setEmoji(meta?.emoji||'📋'),[meta?.emoji]);
   const reduced=useReducedMotion();
   const category=categories.find(c=>c.id===task.os61_category_id)||categories.find(c=>c.name===task.sphere);
-  const goalID=os6.links.find(x=>x.task_id===task.id)?.goal_id;
-  const goal=goals.find(g=>g.id===goalID);
+  const project=oracle.owner(task.id);
+
   const isToday=zone==='today',important=task.priority==='important';
   const toggleImportance=()=>{
     setMenu(false);
     void setTaskPriority(task,important?'extra':'important');
   };
- const showGoals=async()=>{setMenu(false);setGoalPicker(true);setActionError('');try{const r=await request<{goals:Array<{id:string;title:string}>}>('os8','goals_list');setRegularGoals(r.goals||[])}catch(e:any){setActionError(e.message||'Не удалось загрузить цели')}};
- const linkGoal=async(kind:'regular'|'strategic'|'none',goalId:string)=>{try{setActionError('');await saveTask({id:task.id,title:task.title,notes:task.notes,day:task.day,priority:task.priority,categoryId:task.os61_category_id||categories.find(c=>c.name===task.sphere)?.id||null,sphere:task.sphere,goalId:kind==='strategic'?goalId:''});await request('os9','regular_goal_set',{taskId:task.id,goalId:kind==='regular'?goalId:null});setGoalPicker(false)}catch(e:any){setActionError(e.message||'Не удалось привязать цель')}};
+
  const chooseEmoji=async(v:string)=>{setEmojiMenu(false);setEmoji(v);try{await request('os8','task_emoji_set',{taskId:task.id,emoji:v})}catch{setEmoji(meta?.emoji||'📋')}};
   return <article className={'task-row '+(task.completed?'is-done ':'')+(dragging?'task-moving ':'')+(targeted?'task-drop-target ':'')+(isToday?'today-task-row ':'')+(isToday&&important?'today-task-important':'')} data-task-id={task.id}>
     <div className="task-leading-actions"><button className="drag-handle" aria-label={`Действия с задачей ${task.title}`} aria-expanded={menu} title="Нажать или удерживать" {...dragProps} onClick={()=>{if(!dragging)setMenu(v=>!v)}}><Icon name="grip" size={16}/></button>
-    {menu&&<div className="task-popover" role="menu"><button onClick={()=>{setMenu(false);void openTaskPage(task)}}>Редактировать задачу</button>{isToday?(!task.task_options?.customPriority&&<button onClick={toggleImportance}>{important?'Снять важность':'Сделать важной'}</button>):<><button onClick={()=>{setMenu(false);void reorder(task.id,'important',null)}}>В важное</button><button onClick={()=>{setMenu(false);void reorder(task.id,'extra',null)}}>В дополнительное</button></>}<button onClick={()=>void showGoals()}>Привязать к цели</button><button className="danger" onClick={()=>{setMenu(false);void deleteTask(task)}}>Удалить задачу</button></div>}
-    {goalPicker&&<div className="task-popover task-goal-picker"><div className="task-goal-picker-head"><strong>Привязать к цели</strong><button type="button" onClick={()=>setGoalPicker(false)}>×</button></div><button onClick={()=>void linkGoal('none','')}>Без цели</button>{regularGoals.map(g=><button key={g.id} onClick={()=>void linkGoal('regular',g.id)}>🎯 {g.title}</button>)}{goals.map(g=><button key={g.id} onClick={()=>void linkGoal('strategic',g.id)}>⭐ {g.title}</button>)}{actionError&&<p role="alert">{actionError}</p>}</div>}</div>
+    {menu&&<div className="task-popover" role="menu"><button onClick={()=>{setMenu(false);void openTaskPage(task)}}>Редактировать задачу</button>{isToday?(!task.task_options?.customPriority&&<button onClick={toggleImportance}>{important?'Снять важность':'Сделать важной'}</button>):<><button onClick={()=>{setMenu(false);void reorder(task.id,'important',null)}}>В важное</button><button onClick={()=>{setMenu(false);void reorder(task.id,'extra',null)}}>В дополнительное</button></>}<button onClick={()=>{setMenu(false);setPlanPicker(true)}}>Проект и дата</button><button className="danger" onClick={()=>{setMenu(false);void deleteTask(task)}}>Удалить задачу</button></div>}
+    {planPicker&&<div className="task-popover task-goal-picker"><div className="task-goal-picker-head"><strong>Проект и дата</strong><button type="button" onClick={()=>setPlanPicker(false)}>×</button></div><ProjectSelect task={task} close={()=>setPlanPicker(false)}/>{!task.completed&&<><input aria-label="Перенести на дату" type="date" value={task.day||''} onChange={e=>{void oracle.schedule(task,e.target.value||null);setPlanPicker(false)}}/>{task.day&&<button onClick={()=>{void oracle.schedule(task,null);setPlanPicker(false)}}>Вернуть в буфер</button>}</>}</div>}</div>
     {zone!=='buffer'?<m.button whileTap={!reduced?{scale:0.975}:undefined} transition={reduced?{duration:0}:motionTokens.press} className={'task-checkbox '+(task.completed?'checked':'')} onClick={()=>void toggleTask(task)} aria-label={`${task.completed?'Снять выполнение':'Выполнить'}: ${task.title}`}>{task.completed&&<span className="task-checkmark"><Icon name="check" size={isToday?13:15} strokeWidth={2.3}/></span>}</m.button>:null}
     {(!isToday||emoji!=='📋')&&<div className="task-emoji-holder"><button className="task-emoji-trigger" aria-label="Выбрать эмодзи" onClick={()=>setEmojiMenu(x=>!x)}>{emoji}</button>{emojiMenu&&<TaskEmojiPicker value={emoji} onSelect={v=>void chooseEmoji(v)} onClose={()=>setEmojiMenu(false)}/>}</div>}
     <button className="task-copy" onClick={()=>void openTaskPage(task)} title="Открыть страницу задачи"><span className="task-text">{task.title}</span><span className="task-labels">
-      {category&&<span className="task-category"><i style={{background:category.color}}/>{category.name}</span>}{goal&&<span className="linked-goal"><Icon name="target" size={11}/>{goal.title}</span>}
+      {category&&<span className="task-category"><i style={{background:category.color}}/>{category.name}</span>}{project&&<span className="linked-goal"><Icon name="target" size={11}/>{project.name}</span>}
       {zone==='buffer'&&task.notes&&<span className="task-notes">{task.notes.slice(0,64)}</span>}
     </span></button>
     {typeof meta?.progress==='number'&&<div className="task-card-progress"><div className="task-card-progress-track"><span style={{width:meta.progress+'%'}}/></div><small>{meta.progress}%</small></div>}
    </article>;
 }
 
-export function TaskEditor(){const{editor,setEditor,categories,goals,os6,day,saveTask}=useApp();
+export function TaskEditor(){const{editor,setEditor,categories,day,saveTask}=useApp();
   const task=editor?.type==='task'?editor.item as Task|undefined:undefined;
   const [title,setTitle]=useState(task?.title||'');const [categoryId,setCategory]=useState(task?.os61_category_id||categories.find(c=>c.name===task?.sphere)?.id||'');
   const [priority,setPriority]=useState<'important'|'extra'>(task?.priority||(editor?.type==='task'?editor.priority:undefined)||'extra');
   const [dayValue,setDayValue]=useState<string>(task?.day||(editor?.type==='task'?editor.day:undefined)||day);const [buffer,setBuffer]=useState(task?.day===null||(editor?.type==='task'&&editor.day===null));
-  const [notes,setNotes]=useState(task?.notes||'');const [goalId,setGoalId]=useState(os6.links.find(l=>l.task_id===task?.id)?.goal_id||'');
+  const [notes,setNotes]=useState(task?.notes||'');const oracle=useOracle();const initial=task?oracle.owner(task.id)?.id||'':editor?.project||'';const [choice,setProjectId]=useState<string>();const projectId=choice??initial;
   const [busy,setBusy]=useState(false);
   const save=async(e:React.FormEvent)=>{e.preventDefault();if(!title.trim())return;setBusy(true);
-    try{await saveTask({id:task?.id,title,categoryId,sphere:categories.find(c=>c.id===categoryId)?.name||'Без категории',priority,day:buffer?null:dayValue,notes,goalId});}
+    try{await saveTask({id:task?.id,title,categoryId,sphere:categories.find(c=>c.id===categoryId)?.name||'Без категории',priority,day:buffer?null:dayValue,notes,onSaved:async(id:string)=>{if((!task&&projectId)||(task&&initial!==projectId)){if(!await oracle.assign({id,title},projectId,editor?.inbox??true))throw Error('Привяжи сохранённую задачу к проекту повторно')}}});}
     catch{/* notification handled above */}finally{setBusy(false);}
   };
   return <form onSubmit={save} className="editor-form">
@@ -102,7 +102,7 @@ export function TaskEditor(){const{editor,setEditor,categories,goals,os6,day,sav
     <div className="form-grid"><label>Дата<input type="date" value={dayValue} disabled={buffer} onChange={e=>setDayValue(e.target.value)}/></label><label className="checkbox-inline"><input type="checkbox" checked={buffer} onChange={e=>setBuffer(e.target.checked)}/> В буфер</label></div>
     <details className="advanced-details"><summary>Дополнительно <Icon name="down" size={16}/></summary>
       <label>Заметка<textarea rows={3} maxLength={6000} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Детали, ссылки, идеи…"/></label>
-      <label>Связать с целью<select value={goalId} onChange={e=>setGoalId(e.target.value)}><option value="">Без цели</option>{goals.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</select></label>
+      <label>Проект<select disabled={!oracle.loaded} value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">Без проекта</option>{oracle.projects.filter(p=>!p.archived||p.id===initial).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     </details>
     <div className="form-actions"><button type="button" className="btn subtle" onClick={()=>setEditor(null)}>Отмена</button><button type="submit" className="btn accent" disabled={busy||!title.trim()}><Icon name="check" size={16}/>{busy?'Сохраняю…':'Сохранить задачу'}</button></div>
   </form>;

@@ -1,3 +1,5 @@
+import {record,useOracle} from '../OracleContext';
+import {ProjectSummary} from './Oracle';
 import React,{useEffect,useMemo,useState} from 'react';
 import {useApp} from '../AppContext';
 import {Icon} from '../components/Icons';
@@ -7,7 +9,7 @@ import {TaskList} from '../components/Tasks';
 import type {DayMetrics,Goal,Task} from '../types';
 import {dateAdd,goalProgress,monthDays,mondayOf,prettyDay,progress,shortDay,weekDates} from '../lib/date';
 import {request} from '../lib/api';
-import {RegularGoals} from '../components/RegularGoals';
+
 import {GoalsWorkspace} from '../components/GoalsWorkspace';
 import {readGoalDocument} from '../lib/goalDocument';
 import {PlanScore} from '../components/PlanScore';
@@ -26,7 +28,7 @@ function pluralCount(value:number,forms:string[]){const mod10=value%10,mod100=va
 function progressLevel(value:number){if(value>=100)return'complete';if(value>=75)return'near';if(value>=50)return'momentum';if(value>=25)return'building';if(value>0)return'start';return'rest'}
 
 export function HomePage(){
- const {today,day,setDay,tasks,goals,goalHistory,metrics,open,setEditor,openTaskPage}=useApp();
+ const {today,day,setDay,tasks,metrics,open,setEditor,openTaskPage}=useApp();
  useEffect(()=>{if(day!==today)setDay(today)},[today]);
  const k=dayKpi(tasks),dates=weekDates(mondayOf(today)),totals=sums(metrics,dates);
  const nextImportant=tasks.find(t=>t.priority==='important'&&!t.completed);
@@ -49,7 +51,7 @@ export function HomePage(){
      <div className="hero-sub"><span>Важные <b>{k.doneImportant}/{k.important}</b></span><span>Дополнительные <b>{k.doneExtra}/{k.extra}</b></span></div>
     </div>
    </Card>
-   <div className="home-stat-grid actual-goals"><RegularGoals compact/></div>
+   <ProjectSummary/>
   </div>
   <div className="home-second">
    {remaining.length>0&&<Card className="priority-card"><div className="card-title-row"><div><span className="eyebrow">ПЛАН</span><h2>Важные задачи</h2></div><button className="icon-btn" onClick={()=>setEditor({type:'task',day:today,priority:'important'})} aria-label="Добавить важную задачу"><Icon name="plus"/></button></div>
@@ -62,17 +64,13 @@ export function HomePage(){
     <div className="week-footer"><span><i className="legend-lavender"/> Выполненные задачи</span><b>{totals.tasks} всего</b></div>
    </Card>
   </div>
-  <div className="home-goals"><SectionHead title="Мои ориентиры" action={<button className="btn text" onClick={()=>open('goals')}>Все цели <Icon name="right" size={16}/></button>}/>
-   <div className="goals-grid">{goals.slice(0,2).map(g=><GoalMini key={g.id} title={g.title} current={Number(g.current_value)} target={Number(g.target_value)} start={Number(g.start_value)} unit={g.unit} history={goalHistory.filter(x=>x.goal_id===g.id)} open={()=>open('goals')}/>)}
-    {!goals.length&&<Card><Empty icon="target" title="Добавь первую цель" action={<button className="btn accent" onClick={()=>setEditor({type:'goal'})}>Создать цель</button>}/></Card>}
-   </div>
-  </div>
+
  </div>;
 }
 
-
 export function TodayPage(){
  const {day,setDay,today,tasks,buffer,categories,saveTask,setEditor,calendarTasks,getCalendar}=useApp();
+ const oracle=useOracle();const [projectFilter,filterProject]=useState('');
  const pending=tasks.filter(task=>!task.completed),completed=tasks.filter(task=>task.completed);
  const percent=tasks.length?progress(completed.length,tasks.length):0;
  const cardMeta=useTaskCardMeta(tasks.map(task=>task.id));
@@ -84,19 +82,21 @@ export function TodayPage(){
   const category=categories.find(item=>item.id===task.os61_category_id)||categories.find(item=>item.name===task.sphere);
   const matchesCategory=categoryFilter==='all'||(categoryFilter==='uncategorized'?!category:category?.id===categoryFilter);
   const matchesQuery=(task.title+' '+task.notes).toLocaleLowerCase('ru').includes(bufferQuery.trim().toLocaleLowerCase('ru'));
-  return matchesCategory&&matchesQuery;
- }),[buffer,categories,categoryFilter,bufferQuery]);
+  return (!projectFilter||oracle.owner(task.id)?.id===projectFilter)&&matchesCategory&&matchesQuery;
+ }),[buffer,categories,categoryFilter,bufferQuery,projectFilter,oracle.projects]);
  const toggleBufferSelection=(id:string)=>setSelectedBuffer(current=>current.includes(id)?current.filter(item=>item!==id):[...current,id]);
- const closePicker=()=>{if(moving)return;setPickerOpen(false);setMoveError('');setSelectedBuffer([]);setBufferQuery('');setCategoryFilter('all')};
+ const closePicker=()=>{if(moving)return;setPickerOpen(false);setMoveError('');setSelectedBuffer([]);setBufferQuery('');setCategoryFilter('all');filterProject('')};
  const transferSelected=async()=>{
   const selected=buffer.filter(task=>selectedBuffer.includes(task.id));if(!selected.length||moving)return;
   setMoving(true);setMoveError('');const moved:string[]=[];
   try{
    for(const task of selected){
     await saveTask({id:task.id,title:task.title,notes:task.notes,sphere:task.sphere,categoryId:task.os61_category_id||categories.find(item=>item.name===task.sphere)?.id||null,day,priority:task.priority});
+    const project=oracle.owner(task.id);
+    if(project)await oracle.save(ps=>record(ps.find(p=>p.id===project.id)!,task.title+' → '+day));
     moved.push(task.id);
    }
-   setPickerOpen(false);setMoveError('');setSelectedBuffer([]);setBufferQuery('');setCategoryFilter('all');
+   setPickerOpen(false);setMoveError('');setSelectedBuffer([]);setBufferQuery('');setCategoryFilter('all');filterProject('');
   }catch(e:any){
    setSelectedBuffer(current=>current.filter(id=>!moved.includes(id)));
    setMoveError(e?.message||'Не удалось перенести все задачи. Оставшиеся можно добавить повторно.');
@@ -171,6 +171,7 @@ export function TodayPage(){
    <Dialog open={pickerOpen} onClose={closePicker} title="Добавить из буфера" className="today-buffer-dialog">
     <div id="today-buffer-picker" className="today-picker-content">
      <label className="today-picker-search"><Icon name="search" size={18}/><input autoFocus type="search" value={bufferQuery} onChange={event=>setBufferQuery(event.target.value)} placeholder="Найти задачу" aria-label="Поиск задач в буфере"/></label>
+     {oracle.projects.length>0&&<select className="oracle-select" aria-label="Фильтр по проекту" value={projectFilter} onChange={e=>{filterProject(e.target.value);setSelectedBuffer([])}}><option value="">Все проекты</option>{oracle.projects.filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
      <div className="today-picker-categories" role="group" aria-label="Фильтр по категории">
       <button type="button" className={categoryFilter==='all'?'is-active':''} onClick={()=>setCategoryFilter('all')}>Все <span>{buffer.length}</span></button>
       {buffer.some(task=>!(categories.find(item=>item.id===task.os61_category_id)||categories.find(item=>item.name===task.sphere)))&&<button type="button" className={categoryFilter==='uncategorized'?'is-active':''} onClick={()=>setCategoryFilter('uncategorized')}>Без категории <span>{buffer.filter(task=>!(categories.find(item=>item.id===task.os61_category_id)||categories.find(item=>item.name===task.sphere))).length}</span></button>}
@@ -195,7 +196,6 @@ export function TodayPage(){
   </Card>
  </div>;
 }
-
 
 export function BufferPage(){
  const [view,setView]=useState<'active'|TaskLibraryView>(()=>{const saved=sessionStorage.getItem('os-task-view');return ['working','completed','templates','archive'].includes(saved||'')?saved as TaskLibraryView:'active'});

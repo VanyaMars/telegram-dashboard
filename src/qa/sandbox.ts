@@ -25,6 +25,7 @@ export function clearQASession(){localStorage.removeItem(SESSION_KEY)}
 export function resetQAData(){const s=readQASession();if(s)localStorage.removeItem(DATA_PREFIX+s.id)}
 
 type QAState={
+ oracle?:{revision:number;projects:any[]};
  tasks:Task[];goals:Goal[];history:GoalPoint[];categories:Category[];os6:OS6Data;
  regularGoals:RegularGoal[];regularLinks:Record<string,string>;incomes:Record<string,TaskIncome>;
  goalDocuments?:Record<string,{goal_kind:'regular'|'strategic';goal_id:string;fields:GoalField[];closed_at:string|null}>;
@@ -129,6 +130,12 @@ function mutate(db:QAState,fn:string,action:string,f:Record<string,unknown>):Rec
   if(action==='timezone_save'){db.os6.settings.tz=asStr(f.tz)||initialTimezone();return ok()}
  }
  if(fn==='os6'){
+  if(action==='oracle_read')return ok({revision:0,projects:[],...db.oracle,tasks:db.tasks});
+  if(action==='oracle_save'){
+   if(f.revision!==(db.oracle?.revision||0))throw Error('Обнови данные проекта');
+   db.oracle={revision:Number(f.revision)+1,projects:copy(f.projects as any[])};
+   return ok({revision:db.oracle.revision})
+  }
   if(action==='bootstrap')return ok({...db.os6});
   if(action==='metrics')return ok(metricsDefault(db,asStr(f.start),asStr(f.end)));
   if(action==='calendar')return ok({tasks:db.tasks.filter(t=>t.day&&t.day>=asStr(f.start)&&t.day<=asStr(f.end))});

@@ -12,7 +12,7 @@ assert.match(w,/pipelineProperties=\{taskPipelineProperties\(data\)\}/);
 assert.ok(w.includes('<TaskCustomProperties taskId={task.id} pipelineProperties={hiddenNative.includes(\'progress\')?[]:pipelineProperties}'),'Custom property editor must be inside TaskPageProperties');
 for(const label of ['Категория','Приоритет','Дата','Связь с целью','Заметки'])assert.ok(read('src/components/TaskPropertyAppearance.tsx').includes(label),'Lost native field: '+label);
 assert.match(w,/task_native_patch/);
-assert.match(w,/saveField\('goal'/);
+assert.match(w,/<ProjectSelect task=\{task\}/);
 assert.match(c,/<div className="os-custom-property-add">/);
 assert.doesNotMatch(c,/<form/,'Nested form breaks native task save');
 assert.match(c,/task_property_set/);

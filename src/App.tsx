@@ -1,3 +1,5 @@
+import {OracleProvider} from './OracleContext';
+import {Oracle} from './pages/Oracle';
 import React,{useEffect,useState} from 'react';
 import {useApp} from './AppContext';
 import {Icon} from './components/Icons';
@@ -29,7 +31,7 @@ import './goals-workspace.css';
 import './design-system.css';
 import './prodesk-brand.css';
 import './prodesk-flow.css';
-const primary:Array<{id:Tab;label:string;icon:string}>=[{id:'home',label:'Главное',icon:'home'},{id:'today',label:'Сегодня',icon:'calendar-check'},{id:'goals',label:'Цели',icon:'target'},{id:'analytics',label:'Аналитика',icon:'chart'}];
+const primary:Array<{id:Tab;label:string;icon:string}>=[{id:'home',label:'Главное',icon:'home'},{id:'today',label:'Сегодня',icon:'calendar-check'},{id:'goals',label:'Оракул',icon:'target'},{id:'analytics',label:'Аналитика',icon:'chart'}];
 const workspaceNav:{id:Tab;label:string;icon:string}={id:'buffer',label:'Буфер задач',icon:'inbox'};
 const mobilePrimary=[primary[1],workspaceNav,primary[2]];
 const secondary:Array<{id:Tab;label:string;icon:string}>=[{id:'calendar',label:'Календарь',icon:'calendar'},{id:'tomorrow',label:'Планирование',icon:'calendar-check'},{id:'challenges',label:'Привычки',icon:'check-circle'}];
@@ -115,7 +117,7 @@ function MoreBottomItem(){
   <Icon name="menu" size={22}/><span>Ещё</span>
  </button>;
 }
-function Route(){const{tab}=useApp();switch(tab){case 'home':return <HomePage/>;case 'today':return <TodayPage/>;case 'buffer':return <BufferWorkspacePage/>;case 'goals':return <GoalsPage/>;case 'analytics':return <MvpAnalyticsPage/>;case 'calendar':return <CalendarPage/>;case 'tomorrow':return <PlanningPage/>;case 'finance':return <FinancePage/>;case 'sport':return <SportPage/>;case 'challenges':return <HabitsPage/>;case 'review':return <ReviewPage/>;case 'discipline':return <HabitsPage/>;case 'categories':return <CategoriesPage/>;case 'settings':return <SettingsPage/>;default:return <HelpPage/>;}}
+function Route(){const{tab}=useApp();switch(tab){case 'home':return <HomePage/>;case 'today':return <TodayPage/>;case 'buffer':return <BufferWorkspacePage/>;case 'goals':return <Oracle/>;case 'analytics':return <MvpAnalyticsPage/>;case 'calendar':return <CalendarPage/>;case 'tomorrow':return <PlanningPage/>;case 'finance':return <FinancePage/>;case 'sport':return <SportPage/>;case 'challenges':return <HabitsPage/>;case 'review':return <ReviewPage/>;case 'discipline':return <HabitsPage/>;case 'categories':return <CategoriesPage/>;case 'settings':return <SettingsPage/>;default:return <HelpPage/>;}}
 function ActiveModal(){const{editor,setEditor}=useApp();if(!editor)return null;
   const labels={task:editor.item?'Изменить задачу':'Новая задача',goal:editor.item?'Изменить цель':'Новая цель',finance:'Финансовая запись',workout:'Тренировка',weight:'Замер веса',exercise:'Упражнение',repeat:'Повторение',challenge:'Личный вызов'};
   return <Dialog open onClose={()=>setEditor(null)} title={labels[editor.type]}>
@@ -134,10 +136,10 @@ export default function App(){const{ready,error,refresh,tab,sidebar,setSidebar}=
   useEffect(()=>{const dismiss=(e:PointerEvent)=>{document.querySelectorAll<HTMLDetailsElement>('details.task-actions[open],details.os-split-menu[open]').forEach(menu=>{if(e.target instanceof Node&&!menu.contains(e.target))menu.open=false})};const choose=(e:MouseEvent)=>{if(e.target instanceof Element){const button=e.target.closest('button');const menu=button?.closest<HTMLDetailsElement>('details.os-split-menu,details.workflow-actions');if(menu)menu.open=false}};document.addEventListener('pointerdown',dismiss);document.addEventListener('click',choose);return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('click',choose)}},[]);
   useEffect(()=>{const app=telegram();const back=()=>{const modal=document.querySelector('.modal-backdrop');if(modal){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return;}window.history.back()};
     app?.BackButton?.onClick?.(back);return()=>{app?.BackButton?.offClick?.(back)}},[]);
-  return <div className="app-shell"><Sidebar/><div className="app-center"><Header/>
+  return <OracleProvider><div className="app-shell"><Sidebar/><div className="app-center"><Header/>
     {!ready?<div className="full-loading"><div className="loading-orb"><img src="/telegram-dashboard/prodesk-mark.svg" width={35} height={35} alt=""/></div><strong>ProDesk</strong><span>Загружаем твой прогресс…</span></div>
       :error?<div className="full-loading error-view"><div className="loading-orb"><Icon name="cloud-off" size={28}/></div><strong>Не удалось подключиться</strong><p>{error}</p><button className="btn accent" onClick={()=>void refresh()}><Icon name="refresh"/> Повторить</button></div>
       :<main className="app-content"><MotionRoute screen={tab}><Route/></MotionRoute></main>}
     <footer className="mobile-footer-version">{isQAMode()?'QA · Локальные данные · ':''}{APP_BUILD_LABEL}</footer><BottomNav/>
-  </div><ActiveModal/><HelpSheet/><StatusToast/></div>;
+  </div><ActiveModal/><HelpSheet/><StatusToast/></div></OracleProvider>;
 }
